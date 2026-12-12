@@ -13,7 +13,7 @@ const SLIDES = [
         <path d="M27.3 46h9.4v6.8c0 2.6-2.1 4.7-4.7 4.7s-4.7-2.1-4.7-4.7V46Z" fill="#FF8484" />
       </svg>
     ),
-    h: 'Bienvenido a Pavlovapp',
+    h: 'Bienvenidos a TYBO',
     p: 'La ficha, la salud y el entrenamiento de tu compañero, en un solo lugar.',
   },
   {
