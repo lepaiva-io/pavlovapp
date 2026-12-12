@@ -10,9 +10,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
-        name: 'Pavlovapp · Ficha y Plan',
-        short_name: 'Pavlovapp',
-        description: 'Ficha, salud y plan de entrenamiento de tus mascotas.',
+        name: 'TYBO · Hogar y familia',
+        short_name: 'TYBO',
+        description: 'Finanzas del hogar, documentos y mascotas de la familia.',
         theme_color: '#2374AB',
         background_color: '#ffffff',
         display: 'standalone',

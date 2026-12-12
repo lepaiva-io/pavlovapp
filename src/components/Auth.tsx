@@ -38,9 +38,9 @@ export default function Auth() {
       <div className="auth-card">
         <div className="brand">
           <div className="paw"><PawLogo /></div>
-          <h1>Pavlovapp</h1>
+          <h1>TYBO</h1>
         </div>
-        <p className="muted">Ficha, historial médico y plan de entrenamiento de tus mascotas. Ingresa con tu correo y te enviamos un enlace mágico.</p>
+        <p className="muted">Finanzas del hogar, documentos de la familia y la ficha de las mascotas. Ingresa con tu correo y te enviamos un enlace mágico.</p>
 
         {step === 'email' && (
           <div>

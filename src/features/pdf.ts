@@ -28,7 +28,7 @@ export async function exportVetPdf(pet: Pet) {
   doc.text('Ficha veterinaria — ' + pet.name, M, y)
   y += 18
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(0x5c, 0x63, 0x6b)
-  doc.text('Generado con Pavlovapp · ' + fmtDate(todayISO()), M, y)
+  doc.text('Generado con TYBO · ' + fmtDate(todayISO()), M, y)
   y += 22
 
   // Datos de la mascota

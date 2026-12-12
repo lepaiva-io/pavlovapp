@@ -300,3 +300,45 @@ nav.tabs button .ic .ic-svg{width:22px;height:22px}
 /* toggle de sonido del clicker */
 .soundtog{display:inline-flex;align-items:center;gap:5px;background:var(--brand-soft);color:var(--brand-d);border:none;border-radius:999px;padding:5px 10px;font-family:inherit;font-size:11px;font-weight:800;text-transform:none;letter-spacing:0}
 .soundtog .ic-svg{width:15px;height:15px}
+
+/* ===== TYBO · sección Hogar ===== */
+header.top .seg{display:flex;background:rgba(255,255,255,.14);border-radius:10px;padding:3px}
+header.top .seg button{background:none;border:0;color:#fff;font-weight:700;font-size:13px;padding:6px 12px;border-radius:8px;min-height:32px}
+header.top .seg button.on{background:#fff;color:var(--brand-d)}
+.iconbtn.dark{background:var(--surface);border:1px solid var(--line);color:var(--ink);min-width:40px;min-height:40px}
+.monthbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.monthbar b{font-size:16px}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.big{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.2}
+.hero-dark{background:var(--brand-d);color:#fff;border-radius:18px;padding:16px 18px;margin-bottom:12px}
+.hero-dark .lbl{font-size:13px;opacity:.85}
+.alert-row.over b{white-space:nowrap}
+.pill{border:0;font-family:inherit}
+button.pill{cursor:pointer;min-width:84px;min-height:28px;text-align:center}
+.pill.ok{background:var(--done-bg);color:var(--done-fg)}
+.stackbar{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden}
+.stackbar span{display:block;height:100%}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-top:12px;font-size:13px}
+.legend>div{display:flex;align-items:center;gap:8px;min-width:0}
+.legend i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
+.payrow{display:flex;align-items:center;gap:10px}
+.payrow.off{opacity:.55}
+.catdot{width:6px;align-self:stretch;border-radius:3px;flex:0 0 auto}
+.payinfo{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:2px}
+.payinfo .t{font-weight:700;font-size:15px}
+.payinfo .d{font-size:12px;color:var(--muted)}
+.payright{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 96px}
+.member{display:flex;align-items:center;gap:12px}
+.avatar{width:42px;height:42px;border-radius:50%;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.grouplbl{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
+.docrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.docrow:first-of-type{border-top:0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font-weight:600;font-size:13px;min-height:36px}
+.chip.on{background:var(--brand-d);border-color:var(--brand-d);color:#fff}
+.txlist{display:flex;flex-direction:column;gap:6px}
+.txrow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.txrow:last-child{border-bottom:0}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.neg{color:var(--ink)}
+.pos{color:var(--done-fg)}

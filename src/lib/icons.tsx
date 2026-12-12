@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react'
 
 export const ICONS: Record<string, string> = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  upload: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   paw: '<ellipse cx="6" cy="11.5" rx="1.7" ry="2.2"/><ellipse cx="10" cy="8.5" rx="1.7" ry="2.4"/><ellipse cx="14" cy="8.5" rx="1.7" ry="2.4"/><ellipse cx="18" cy="11.5" rx="1.7" ry="2.2"/><path d="M8.5 15.6c1.2-1.7 5.8-1.7 7 0 .9 1.3.2 3.1-1.5 3.1-.9 0-1.3-.4-2-.4s-1.1.4-2 .4c-1.7 0-2.4-1.8-1.5-3.1Z"/>',
   stethoscope: '<path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M6 3H4.5M14 3h1.5"/><path d="M10 16v1a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="12" r="2"/>',

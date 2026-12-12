@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { sb } from '../../lib/supabase'
+import { useApp } from '../../state/store'
+import { FullScreen, Field, Area, SelectF, Gap } from '../ui'
+import { CATEGORIES, DOC_CATEGORIES } from '../../lib/hogar'
+import type { Account, Commitment, Doc, Share } from '../../lib/hogar'
+import type { Member } from '../../lib/types'
+
+const val = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
+const orNull = (s: string) => (s === '' ? null : s)
+const toInt = (s: string) => Number(s.replace(/[^\d-]/g, '') || 0)
+
+// ---------- COMPROMISO ----------
+export function CommitmentForm({ c, shares }: { c?: Commitment; shares: Share[] }) {
+  const { family, closeModal, bumpData, toast } = useApp()
+  const isNew = !c
+  const x = c || ({} as Partial<Commitment>)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const fd = new FormData(e.target as HTMLFormElement)
+    const name = val(fd, 'name')
+    if (!name) { toast('Falta el nombre'); return }
+    const dd = val(fd, 'due_day')
+    const row = {
+      family_id: family!.id, name, category: val(fd, 'category'), amount: toInt(val(fd, 'amount')),
+      payer_member_id: orNull(val(fd, 'payer')), payment_method: orNull(val(fd, 'payment_method')),
+      due_day: dd ? Number(dd) : null, notes: orNull(val(fd, 'notes')), active: val(fd, 'active') !== 'false',
+    }
+    const res = isNew ? await sb.from('hogar_commitments').insert(row) : await sb.from('hogar_commitments').update(row).eq('id', c!.id)
+    if (res.error) { toast('Error: ' + res.error.message); return }
+    closeModal(); bumpData(); toast('Guardado')
+  }
+  const del = async () => {
+    if (!confirm('¿Eliminar "' + x.name + '" y su historial de pagos?')) return
+    await sb.from('hogar_commitments').delete().eq('id', c!.id)
+    closeModal(); bumpData(); toast('Eliminado')
+  }
+  return (
+    <FullScreen title={isNew ? 'Nuevo compromiso' : 'Editar compromiso'} onClose={closeModal}>
+      <form onSubmit={submit}>
+        <Field label="Nombre" name="name" defaultValue={x.name} placeholder="Dividendo, luz, Rappi…" />
+        <SelectF label="Categoría" name="category" defaultValue={x.category || 'Otros'} options={CATEGORIES.map((k) => [k, k])} />
+        <Field label="Monto mensual (CLP)" name="amount" type="number" defaultValue={x.amount} />
+        <SelectF label="Quién paga" name="payer" defaultValue={x.payer_member_id || ''}
+          options={[['', 'Cuenta común'], ...shares.map((s) => [s.member_id, s.display_name + ' directo'] as [string, string])]} />
+        <Field label="Medio de pago" name="payment_method" defaultValue={x.payment_method} placeholder="PAC, tarjeta familiar, transferencia…" />
+        <Field label="Día de pago (1 a 31)" name="due_day" type="number" defaultValue={x.due_day} />
+        <SelectF label="Estado" name="active" defaultValue={x.active === false ? 'false' : 'true'} options={[['true', 'Activo'], ['false', 'Inactivo (no suma)']]} />
+        <Area label="Notas" name="notes" defaultValue={x.notes} />
+        <Gap h={14} />
+        <button className="btn block">Guardar</button>
+        {!isNew && <><Gap h={8} /><button type="button" className="btn danger block" onClick={del}>Eliminar</button></>}
+      </form>
+    </FullScreen>
+  )
+}
+
+// ---------- PARTES DE CADA MIEMBRO ----------
+export function SharesForm({ shares }: { shares: Share[] }) {
+  const { family, closeModal, bumpData, toast } = useApp()
+  const [members, setMembers] = useState<Member[]>([])
+  useEffect(() => {
+    sb.from('family_members').select('*').eq('family_id', family!.id).then(({ data }) => setMembers((data || []) as Member[]))
+  }, [family])
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const fd = new FormData(e.target as HTMLFormElement)
+    const rows = members.filter((m) => val(fd, 'n_' + m.id)).map((m) => ({
+      member_id: m.id, family_id: family!.id, display_name: val(fd, 'n_' + m.id),
+      share: Math.min(1, Math.max(0, Number(val(fd, 's_' + m.id) || 0) / 100)),
+    }))
+    const sum = rows.reduce((a, r) => a + r.share, 0)
+    if (rows.length && Math.abs(sum - 1) > 0.001) { toast('Los porcentajes deben sumar 100'); return }
+    const { error } = await sb.from('hogar_shares').upsert(rows)
+    if (error) { toast('Error: ' + error.message); return }
+    closeModal(); bumpData(); toast('Guardado')
+  }
+  return (
+    <FullScreen title="Quién aporta y cuánto" onClose={closeModal}>
+      <p className="muted">Cada miembro de la familia pone su parte del gasto común. Para sumar a alguien, invítalo primero en Ajustes › Miembros.</p>
+      <form onSubmit={submit}>
+        {members.map((m) => {
+          const s = shares.find((z) => z.member_id === m.id)
+          return (
+            <div className="card" key={m.id}>
+              <div className="muted" style={{ fontSize: 13 }}>{m.email}{m.joined_at ? '' : ' · invitado'}</div>
+              <Field label="Nombre a mostrar" name={'n_' + m.id} defaultValue={s?.display_name} placeholder="Déjalo vacío si no aporta" />
+              <Field label="Porcentaje del gasto" name={'s_' + m.id} type="number" defaultValue={s ? Math.round(s.share * 100) : 50} />
+            </div>
+          )
+        })}
+        <button className="btn block">Guardar</button>
+      </form>
+    </FullScreen>
+  )
+}
+
+// ---------- DOCUMENTO ----------
+export function DocForm({ d }: { d?: Doc }) {
+  const { family, closeModal, bumpData, toast } = useApp()
+  const isNew = !d
+  const x = d || ({} as Partial<Doc>)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const fd = new FormData(e.target as HTMLFormElement)
+    const title = val(fd, 'title')
+    const url = val(fd, 'url')
+    if (!title) { toast('Falta el nombre'); return }
+    if (url && !/^https:\/\//i.test(url)) { toast('El enlace debe empezar con https://'); return }
+    const row = {
+      family_id: family!.id, title, category: val(fd, 'category'), url: orNull(url),
+      holder: orNull(val(fd, 'holder')), expires_on: orNull(val(fd, 'expires_on')), notes: orNull(val(fd, 'notes')),
+    }
+    const res = isNew ? await sb.from('hogar_documents').insert(row) : await sb.from('hogar_documents').update(row).eq('id', d!.id)
+    if (res.error) { toast('Error: ' + res.error.message); return }
+    closeModal(); bumpData(); toast('Guardado')
+  }
+  const del = async () => {
+    if (!confirm('¿Quitar "' + x.title + '"? El archivo en OneDrive no se toca.')) return
+    await sb.from('hogar_documents').delete().eq('id', d!.id)
+    closeModal(); bumpData(); toast('Quitado')
+  }
+  return (
+    <FullScreen title={isNew ? 'Nuevo documento' : 'Editar documento'} onClose={closeModal}>
+      <form onSubmit={submit}>
+        <Field label="Nombre" name="title" defaultValue={x.title} placeholder="Seguro del auto, pasaporte…" />
+        <SelectF label="Categoría" name="category" defaultValue={x.category || 'Otros'} options={DOC_CATEGORIES.map((k) => [k, k])} />
+        <Field label="Enlace de OneDrive" name="url" defaultValue={x.url} placeholder="https://…" />
+        <Field label="De quién" name="holder" defaultValue={x.holder} placeholder="Ambos, Esteban, Tyron…" />
+        <Field label="Vence el" name="expires_on" type="date" defaultValue={x.expires_on} />
+        <Area label="Notas" name="notes" defaultValue={x.notes} />
+        <Gap h={14} />
+        <button className="btn block">Guardar</button>
+        {!isNew && <><Gap h={8} /><button type="button" className="btn danger block" onClick={del}>Quitar</button></>}
+      </form>
+    </FullScreen>
+  )
+}
+
+// ---------- CUENTA / TARJETA ----------
+export function AccountForm({ a, onSaved }: { a?: Account; onSaved?: () => void }) {
+  const { family, user, closeModal, toast } = useApp()
+  const isNew = !a
+  const x = a || ({} as Partial<Account>)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const fd = new FormData(e.target as HTMLFormElement)
+    const name = val(fd, 'name')
+    if (!name) { toast('Falta el nombre'); return }
+    const row = {
+      family_id: family!.id, name, kind: val(fd, 'kind'), bank: orNull(val(fd, 'bank')),
+      number_hint: orNull(val(fd, 'number_hint')), owner_user_id: val(fd, 'personal') === 'si' ? user!.id : null,
+    }
+    const res = isNew ? await sb.from('hogar_accounts').insert(row) : await sb.from('hogar_accounts').update(row).eq('id', a!.id)
+    if (res.error) { toast('Error: ' + res.error.message); return }
+    closeModal(); onSaved?.(); toast('Guardado')
+  }
+  return (
+    <FullScreen title={isNew ? 'Nueva cuenta' : 'Editar cuenta'} onClose={closeModal}>
+      <form onSubmit={submit}>
+        <Field label="Nombre" name="name" defaultValue={x.name} placeholder="Cuenta familiar 06" />
+        <SelectF label="Tipo" name="kind" defaultValue={x.kind || 'cuenta'} options={[['cuenta', 'Cuenta corriente'], ['tarjeta', 'Tarjeta de crédito']]} />
+        <Field label="Banco" name="bank" defaultValue={x.bank} placeholder="Banco de Chile" />
+        <Field label="Número de cuenta (para reconocer la cartola)" name="number_hint" defaultValue={x.number_hint} placeholder="00-801-13596-06" />
+        <SelectF label="¿Quién la ve?" name="personal" defaultValue={x.owner_user_id ? 'si' : 'no'}
+          options={[['no', 'Toda la familia (cuenta común)'], ['si', 'Solo yo (cuenta personal)']]} />
+        <Gap h={14} />
+        <button className="btn block">Guardar</button>
+      </form>
+    </FullScreen>
+  )
+}
