@@ -127,7 +127,7 @@ export function DocForm({ d }: { d?: Doc }) {
         <Field label="Nombre" name="title" defaultValue={x.title} placeholder="Seguro del auto, pasaporte…" />
         <SelectF label="Categoría" name="category" defaultValue={x.category || 'Otros'} options={DOC_CATEGORIES.map((k) => [k, k])} />
         <Field label="Enlace de OneDrive" name="url" defaultValue={x.url} placeholder="https://…" />
-        <Field label="De quién" name="holder" defaultValue={x.holder} placeholder="Ambos, Esteban, Tyron…" />
+        <Field label="De quién" name="holder" defaultValue={x.holder} placeholder="Ambos, o el nombre de quien corresponda" />
         <Field label="Vence el" name="expires_on" type="date" defaultValue={x.expires_on} />
         <Area label="Notas" name="notes" defaultValue={x.notes} />
         <Gap h={14} />
@@ -159,10 +159,10 @@ export function AccountForm({ a, onSaved }: { a?: Account; onSaved?: () => void 
   return (
     <FullScreen title={isNew ? 'Nueva cuenta' : 'Editar cuenta'} onClose={closeModal}>
       <form onSubmit={submit}>
-        <Field label="Nombre" name="name" defaultValue={x.name} placeholder="Cuenta familiar 06" />
+        <Field label="Nombre" name="name" defaultValue={x.name} placeholder="Cuenta familiar" />
         <SelectF label="Tipo" name="kind" defaultValue={x.kind || 'cuenta'} options={[['cuenta', 'Cuenta corriente'], ['tarjeta', 'Tarjeta de crédito']]} />
         <Field label="Banco" name="bank" defaultValue={x.bank} placeholder="Banco de Chile" />
-        <Field label="Número de cuenta (para reconocer la cartola)" name="number_hint" defaultValue={x.number_hint} placeholder="00-801-13596-06" />
+        <Field label="Número de cuenta (para reconocer la cartola)" name="number_hint" defaultValue={x.number_hint} placeholder="00-000-00000-00" />
         <SelectF label="¿Quién la ve?" name="personal" defaultValue={x.owner_user_id ? 'si' : 'no'}
           options={[['no', 'Toda la familia (cuenta común)'], ['si', 'Solo yo (cuenta personal)']]} />
         <Gap h={14} />
