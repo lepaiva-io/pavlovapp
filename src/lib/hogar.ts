@@ -1,5 +1,5 @@
 // Tipos y utilidades de la sección Hogar (finanzas familiares)
-export interface Share { member_id: string; family_id: string; display_name: string; share: number; color: string | null }
+export interface Share { member_id: string; family_id: string; display_name: string; share: number; color: string | null; fixed_amount: number | null }
 export interface Account {
   id: string; family_id: string; name: string; kind: 'cuenta' | 'tarjeta'; bank: string | null;
   number_hint: string | null; owner_user_id: string | null
@@ -63,12 +63,13 @@ export function commitmentStatus(c: Commitment, period: string, paid: boolean): 
 }
 
 // Aporte esperado de cada miembro a la cuenta común:
-// su parte del total menos lo que paga directo (compromisos con payer_member_id = él)
+// su parte (monto fijo si lo tiene; si no, porcentaje del gasto) menos lo que paga directo
 export function expectedContributions(commitments: Commitment[], shares: Share[]) {
   const active = commitments.filter((c) => c.active)
   const total = active.reduce((a, c) => a + c.amount, 0)
   return shares.map((s) => {
     const direct = active.filter((c) => c.payer_member_id === s.member_id).reduce((a, c) => a + c.amount, 0)
-    return { ...s, part: Math.round(total * s.share), direct, toCommon: Math.max(0, Math.round(total * s.share) - direct) }
+    const part = s.fixed_amount != null ? s.fixed_amount : Math.round(total * s.share)
+    return { ...s, part, direct, toCommon: Math.max(0, part - direct) }
   })
 }

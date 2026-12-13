@@ -13,6 +13,9 @@ export default function Aportes({ period }: { period: string }) {
   if (h.loading) return <Spinner />
   const total = h.commitments.filter((c) => c.active).reduce((a, c) => a + c.amount, 0)
   const exp = expectedContributions(h.commitments, h.shares)
+  const directTotal = h.commitments.filter((c) => c.active && c.payer_member_id).reduce((a, c) => a + c.amount, 0)
+  const toCommon = exp.reduce((a, m) => a + m.toCommon, 0)
+  const margin = toCommon - (total - directTotal)
   const done = new Map(h.contributions.map((k) => [k.member_id, k]))
 
   const toggle = async (memberId: string, amount: number) => {
@@ -35,7 +38,8 @@ export default function Aportes({ period }: { period: string }) {
       ) : (
         <>
           <div className="card muted" style={{ fontSize: 14 }}>
-            Gasto del mes {clp(total)}. A cada uno le toca su parte, menos lo que ya paga directo.
+            Gasto del mes {clp(total)}. Entra a la cuenta común {clp(toCommon)} y sale {clp(total - directTotal)}:{' '}
+            {margin >= 0 ? <>sobran <b style={{ color: 'var(--done-fg)' }}>{clp(margin)}</b> al mes.</> : <>faltan <b style={{ color: 'var(--rose)' }}>{clp(-margin)}</b> al mes.</>}
           </div>
           {exp.map((m) => {
             const k = done.get(m.member_id)
@@ -43,7 +47,7 @@ export default function Aportes({ period }: { period: string }) {
               <div className="card member" key={m.member_id}>
                 <div className="avatar" style={{ background: m.color || 'var(--brand-d)' }}>{m.display_name.slice(0, 1).toUpperCase()}</div>
                 <div className="grow">
-                  <div style={{ fontWeight: 700 }}>{m.display_name} · {Math.round(m.share * 100)}%</div>
+                  <div style={{ fontWeight: 700 }}>{m.display_name} · {m.fixed_amount != null ? 'aporte fijo' : Math.round(m.share * 100) + '%'}</div>
                   <div className="big" style={{ fontSize: 22 }}>{clp(m.toCommon)}</div>
                   <div className="muted" style={{ fontSize: 13 }}>
                     Su parte {clp(m.part)}{m.direct ? ' − paga directo ' + clp(m.direct) : ''}{k ? ' · transferido el ' + fmtDate(k.transferred_on) : ''}

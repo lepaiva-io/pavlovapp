@@ -66,10 +66,14 @@ export function SharesForm({ shares }: { shares: Share[] }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const fd = new FormData(e.target as HTMLFormElement)
-    const rows = members.filter((m) => val(fd, 'n_' + m.id)).map((m) => ({
-      member_id: m.id, family_id: family!.id, display_name: val(fd, 'n_' + m.id),
-      share: Math.min(1, Math.max(0, Number(val(fd, 's_' + m.id) || 0) / 100)),
-    }))
+    const rows = members.filter((m) => val(fd, 'n_' + m.id)).map((m) => {
+      const fixed = val(fd, 'f_' + m.id)
+      return {
+        member_id: m.id, family_id: family!.id, display_name: val(fd, 'n_' + m.id),
+        share: Math.min(1, Math.max(0, Number(val(fd, 's_' + m.id) || 0) / 100)),
+        fixed_amount: fixed === '' ? null : toInt(fixed),
+      }
+    })
     const sum = rows.reduce((a, r) => a + r.share, 0)
     if (rows.length && Math.abs(sum - 1) > 0.001) { toast('Los porcentajes deben sumar 100'); return }
     const { error } = await sb.from('hogar_shares').upsert(rows)
@@ -78,7 +82,7 @@ export function SharesForm({ shares }: { shares: Share[] }) {
   }
   return (
     <FullScreen title="Quién aporta y cuánto" onClose={closeModal}>
-      <p className="muted">Cada miembro de la familia pone su parte del gasto común. Para sumar a alguien, invítalo primero en Ajustes › Miembros.</p>
+      <p className="muted">Cada miembro pone su parte: un monto fijo o un porcentaje del gasto. Lo que paga directo se descuenta. Para sumar a alguien, invítalo primero en Ajustes › Miembros.</p>
       <form onSubmit={submit}>
         {members.map((m) => {
           const s = shares.find((z) => z.member_id === m.id)
@@ -87,6 +91,7 @@ export function SharesForm({ shares }: { shares: Share[] }) {
               <div className="muted" style={{ fontSize: 13 }}>{m.email}{m.joined_at ? '' : ' · invitado'}</div>
               <Field label="Nombre a mostrar" name={'n_' + m.id} defaultValue={s?.display_name} placeholder="Déjalo vacío si no aporta" />
               <Field label="Porcentaje del gasto" name={'s_' + m.id} type="number" defaultValue={s ? Math.round(s.share * 100) : 50} />
+              <Field label="Aporte fijo mensual (opcional, reemplaza el porcentaje)" name={'f_' + m.id} type="number" defaultValue={s?.fixed_amount} placeholder="Vacío = usar porcentaje" />
             </div>
           )
         })}
