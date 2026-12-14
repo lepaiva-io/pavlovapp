@@ -37,7 +37,7 @@ La URL y la clave *publishable* de Supabase están en `src/lib/supabase.ts` (cla
 1. `npm run build`
 2. Sube el contenido de la carpeta `dist/` al repo (como veníamos haciendo).
 
-En Supabase → Auth → URL Configuration deben seguir la Site URL de Vercel y el Redirect `https://pavlovapp.vercel.app/**`.
+Dirección de la app: **https://tybo.vercel.app** (proyecto Vercel `tybo`, equipo lepaiva-io). En Supabase → Auth → URL Configuration: Site URL `https://tybo.vercel.app` y Redirect URLs `https://tybo.vercel.app/**` (más `https://pavlovapp.vercel.app/**` mientras exista la dirección antigua).
 
 ## Base de datos (ya aplicado)
 - Tabla `daily_events` (registro de un toque) con RLS por familia.
