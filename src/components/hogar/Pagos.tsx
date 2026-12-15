@@ -2,7 +2,7 @@ import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
 import { CAT_COLOR, clp, commitmentStatus, spentOn } from '../../lib/hogar'
-import { BudgetSheet, CommitmentForm, PaymentForm } from './HogarForms'
+import { BudgetSheet, CommitmentForm, PaymentForm, breakdownText } from './HogarForms'
 import { useHogar } from './useHogar'
 
 const LABEL = { pagado: 'Pagado', pendiente: 'Pendiente', atrasado: 'Atrasado' }
@@ -27,20 +27,24 @@ export default function Pagos({ period }: { period: string }) {
       </div>
       <p className="muted" style={{ marginTop: 0 }}>{nPaid} de {activeC.length} pagados. Toca el estado para anotar el pago con su monto real.</p>
       {comps.length === 0 && <div className="empty">Aún no hay compromisos.</div>}
-      {comps.map((c) => {
+      {comps.map((c, i) => {
         const p = paid.get(c.id)
+        const head = i === 0 || comps[i - 1].category !== c.category
         const st = commitmentStatus(c, period, !!p)
         return (
-          <div className={'item payrow' + (c.active ? '' : ' off')} key={c.id}>
+          <div key={c.id}>
+          {head && <div className="grouplbl" style={{ margin: '12px 2px 6px' }}>{c.category}</div>}
+          <div className={'item payrow' + (c.active ? '' : ' off')}>
             <span className="catdot" style={{ background: CAT_COLOR[c.category] || CAT_COLOR.Otros }} />
             <button className="payinfo" onClick={() => openModal(<CommitmentForm c={c} shares={h.shares} period={period} />)}>
               <span className="t">{c.name}</span>
-              <span className="d">{c.category} · {payerName(c.payer_member_id)}{c.due_day ? ' · día ' + c.due_day : ''}{c.active ? '' : ' · inactivo'}</span>
+              <span className="d">{payerName(c.payer_member_id)}{c.due_day ? ' · día ' + c.due_day : ''}{c.active ? '' : ' · inactivo'}{p ? breakdownText(p) : ''}</span>
             </button>
             <div className="payright">
               {p ? <b>{clp(p.amount)}</b> : c.amount != null ? <span className="muted" title="Estimado">≈ {clp(c.amount)}</span> : <span className="muted">Por definir</span>}
               {c.active && <button className={'pill ' + CLS[st]} onClick={() => openModal(<PaymentForm c={c} period={period} payment={p} />)} aria-label={'Pago de ' + c.name}>{LABEL[st]}</button>}
             </div>
+          </div>
           </div>
         )
       })}

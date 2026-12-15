@@ -40,6 +40,7 @@ export function CommitmentForm({ c, shares, period, kind: kind0 }: { c?: Commitm
       payer_member_id: isC ? orNull(payer) : null, payment_method: orNull(val(fd, 'payment_method')),
       due_day: isC && dd ? Number(dd) : null, notes: orNull(val(fd, 'notes')), active: val(fd, 'active') !== 'false',
       paid_with_contribution: isC && !!payer && val(fd, 'pwc') === 'si',
+      parts: isC && val(fd, 'parts') ? val(fd, 'parts').split(',').map((z) => z.trim()).filter(Boolean) : null,
     }
     const res = isNew ? await sb.from('hogar_commitments').insert(row) : await sb.from('hogar_commitments').update(row).eq('id', c!.id)
     if (res.error) { toast('Error: ' + res.error.message); return }
@@ -57,7 +58,7 @@ export function CommitmentForm({ c, shares, period, kind: kind0 }: { c?: Commitm
         <div className="card">
           <div className="spread">
             <span><b>{periodLabel(period)}</b><br /><span className="muted" style={{ fontSize: 13 }}>
-              {pay ? 'Pagado ' + clp(pay.amount) + ' el ' + fmtDate(pay.paid_on) : 'Aún no se marca como pagado'}</span></span>
+              {pay ? 'Pagado ' + clp(pay.amount) + ' el ' + fmtDate(pay.paid_on) + breakdownText(pay) : 'Aún no se marca como pagado'}</span></span>
             <button type="button" className={'btn sm' + (pay ? ' sec' : '')} onClick={() => openModal(<PaymentForm c={c} period={period} payment={pay} />)}>
               {pay ? 'Cambiar' : 'Marcar pagado'}
             </button>
@@ -90,6 +91,7 @@ export function CommitmentForm({ c, shares, period, kind: kind0 }: { c?: Commitm
         )}
         <Field label="Medio de pago" name="payment_method" defaultValue={x.payment_method} placeholder="PAC, tarjeta familiar, transferencia…" />
         {isC && <Field label="Día de pago (1 a 31)" name="due_day" type="number" defaultValue={x.due_day} />}
+        {isC && <Field label="Desglose al pagar (opcional, separado por comas)" name="parts" defaultValue={x.parts?.join(', ')} placeholder="Nacional, Internacional" />}
         <SelectF label="Estado" name="active" defaultValue={x.active === false ? 'false' : 'true'} options={[['true', 'Activo'], ['false', 'Inactivo (no suma)']]} />
         <Area label="Notas" name="notes" defaultValue={x.notes} />
         <Gap h={14} />
@@ -101,14 +103,25 @@ export function CommitmentForm({ c, shares, period, kind: kind0 }: { c?: Commitm
 }
 
 // ---------- PAGO DE UN COMPROMISO EN EL MES ----------
+export const breakdownText = (p: Payment): string =>
+  p.breakdown && Object.keys(p.breakdown).length ? ' (' + Object.entries(p.breakdown).map(([k, v]) => k + ' ' + clp(v)).join(' · ') + ')' : ''
+
 export function PaymentForm({ c, period, payment }: { c: Commitment; period: string; payment?: Payment | null }) {
   const { family, closeModal, bumpData, toast } = useApp()
+  const parts = c.parts?.length ? c.parts : null
+  const [vals, setVals] = useState<Record<string, string>>(() =>
+    Object.fromEntries((parts || []).map((k) => [k, payment?.breakdown?.[k] != null ? String(payment.breakdown[k]) : ''])))
+  const partSum = Object.values(vals).reduce((a, v) => a + toInt(v), 0)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const fd = new FormData(e.target as HTMLFormElement)
-    const amount = toInt(val(fd, 'amount'))
+    const breakdown = parts ? Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, toInt(v)])) : null
+    const amount = parts && partSum ? partSum : toInt(val(fd, 'amount'))
     if (!amount) { toast('Anota el monto pagado'); return }
-    const row = { family_id: family!.id, commitment_id: c.id, period, amount, paid_on: val(fd, 'paid_on') || todayISO() }
+    const row = {
+      family_id: family!.id, commitment_id: c.id, period, amount, paid_on: val(fd, 'paid_on') || todayISO(),
+      breakdown: breakdown && Object.keys(breakdown).length ? breakdown : null,
+    }
     const res = await sb.from('hogar_payments').upsert(row, { onConflict: 'commitment_id,period' })
     if (res.error) { toast('Error: ' + res.error.message); return }
     closeModal(); bumpData(); toast('Pagado')
@@ -121,7 +134,15 @@ export function PaymentForm({ c, period, payment }: { c: Commitment; period: str
     <FullScreen title={'Pago · ' + c.name} onClose={closeModal}>
       <p className="muted">{periodLabel(period)}{c.amount != null ? ' · estimado ' + clp(c.amount) : ''}</p>
       <form onSubmit={submit}>
-        <Field label="Monto pagado (CLP)" name="amount" type="number" defaultValue={payment?.amount ?? c.amount} />
+        {parts && parts.map((k) => (
+          <div key={k}>
+            <label>{k} (CLP)</label>
+            <input type="number" value={vals[k]} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} />
+          </div>
+        ))}
+        {parts && partSum > 0
+          ? <p className="muted">Total pagado: <b style={{ color: 'var(--ink)' }}>{clp(partSum)}</b></p>
+          : <Field label={parts ? 'Total pagado (si no tienes el desglose)' : 'Monto pagado (CLP)'} name="amount" type="number" defaultValue={payment?.amount ?? c.amount} />}
         <Field label="Fecha de pago" name="paid_on" type="date" defaultValue={payment?.paid_on || todayISO()} />
         <Gap h={14} />
         <button className="btn block">{payment ? 'Guardar' : 'Marcar pagado'}</button>
@@ -157,18 +178,33 @@ export function BudgetSheet({ c, period, shares }: { c: Commitment; period: stri
     await sb.from('hogar_budget_spends').delete().eq('id', id)
     await load(); bumpData()
   }
+  const [cap, setCap] = useState<number | null>(c.amount)
+  const saveCap = async (e: FormEvent) => {
+    e.preventDefault()
+    const v = val(new FormData(e.target as HTMLFormElement), 'cap')
+    const amount = v === '' ? null : toInt(v)
+    const { error } = await sb.from('hogar_commitments').update({ amount }).eq('id', c.id)
+    if (error) { toast('Error: ' + error.message); return }
+    setCap(amount); bumpData(); toast('Tope guardado')
+  }
   const spent = (list || []).reduce((a, s) => a + s.amount, 0)
-  const over = c.amount != null && spent > c.amount
+  const over = cap != null && spent > cap
   return (
     <FullScreen title={c.name} onClose={closeModal}>
       <div className="card">
-        <div className="spread"><span className="muted">{periodLabel(period)}</span><span className="muted">{c.amount != null ? 'Tope ' + clp(c.amount) : 'Sin tope definido'}</span></div>
+        <div className="spread"><span className="muted">{periodLabel(period)}</span><span className="muted">{cap != null ? 'Tope ' + clp(cap) : 'Sin tope definido'}</span></div>
         <div className="big" style={{ color: over ? 'var(--rose)' : undefined }}>{clp(spent)}</div>
-        {c.amount != null && <>
-          <div className="progbar"><span style={{ width: Math.min(100, spent / Math.max(1, c.amount) * 100).toFixed(0) + '%', background: over ? 'var(--rose)' : undefined }} /></div>
-          <div className="muted" style={{ marginTop: 6 }}>{over ? <>Se pasó por <b style={{ color: 'var(--rose)' }}>{clp(spent - c.amount)}</b></> : <>Queda <b style={{ color: 'var(--ink)' }}>{clp(c.amount - spent)}</b></>}</div>
+        {cap != null && <>
+          <div className="progbar"><span style={{ width: Math.min(100, spent / Math.max(1, cap) * 100).toFixed(0) + '%', background: over ? 'var(--rose)' : undefined }} /></div>
+          <div className="muted" style={{ marginTop: 6 }}>{over ? <>Se pasó por <b style={{ color: 'var(--rose)' }}>{clp(spent - cap)}</b></> : <>Queda <b style={{ color: 'var(--ink)' }}>{clp(cap - spent)}</b></>}</div>
         </>}
       </div>
+      <form onSubmit={saveCap} className="card">
+        <div className="spread" style={{ gap: 8, alignItems: 'flex-end' }}>
+          <div className="grow"><Field label="Tope mensual (CLP, vacío = sin tope)" name="cap" type="number" defaultValue={cap} /></div>
+          <button className="btn sm sec">Guardar tope</button>
+        </div>
+      </form>
       <form onSubmit={add} className="card">
         <h3 style={{ marginTop: 0 }}>Anotar gasto</h3>
         <Field label="Monto (CLP)" name="amount" type="number" />

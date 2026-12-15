@@ -10,9 +10,9 @@ export interface Commitment {
   // compromiso: monto estimado (null = por definir). presupuesto: tope mensual (null = sin tope)
   amount: number | null; kind: CommitmentKind; paid_with_contribution: boolean;
   payer_member_id: string | null; payment_method: string | null; due_day: number | null;
-  notes: string | null; active: boolean; sort: number
+  notes: string | null; active: boolean; sort: number; parts: string[] | null
 }
-export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string }
+export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null }
 export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null }
 export interface Contribution { id: string; member_id: string; period: string; amount: number; transferred_on: string }
 export interface Doc {
@@ -45,6 +45,8 @@ export const clpShort = (n: number): string =>
 // Primer día del mes local, YYYY-MM-01
 export const periodOf = (d = new Date()): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+// Primer mes con registros en TYBO: no se navega hacia atrás de aquí
+export const MIN_PERIOD = '2026-12-01'
 export const shiftPeriod = (p: string, months: number): string => {
   const [y, m] = p.split('-').map(Number)
   return periodOf(new Date(y, m - 1 + months, 1))

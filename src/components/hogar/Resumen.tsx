@@ -100,7 +100,7 @@ export default function Resumen({ period }: { period: string }) {
           <h3 style={{ marginTop: 0 }}>Aportes a la cuenta común</h3>
           {exp.map((m) => (
             <div className="spread" key={m.member_id} style={{ padding: '6px 0' }}>
-              <span><b>{m.display_name}</b> · {clp(m.toCommon)}</span>
+              <span><b>{m.display_name}</b> · {clp(m.toCommon)}{(() => { const l = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === m.member_id).map((c) => c.name.split(' (')[0]); return l.length ? <span className="muted"> + {l.join(' + ')}</span> : null })()}</span>
               <span className={'pill ' + (done.has(m.member_id) ? 'ok' : 'warn')}>{done.has(m.member_id) ? 'Transferido' : 'Pendiente'}</span>
             </div>
           ))}

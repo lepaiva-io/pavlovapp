@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ic } from '../../lib/icons'
-import { periodOf, periodLabel, shiftPeriod } from '../../lib/hogar'
+import { MIN_PERIOD, periodOf, periodLabel, shiftPeriod } from '../../lib/hogar'
 import Resumen from './Resumen'
 import Pagos from './Pagos'
 import Aportes from './Aportes'
@@ -18,10 +18,11 @@ export const HOGAR_NAV: { key: HogarTab; ic: string; label: string }[] = [
 ]
 
 export default function Hogar({ tab }: { tab: HogarTab }) {
-  const [period, setPeriod] = useState(periodOf())
+  const [period, setPeriod] = useState(() => { const p = periodOf(); return p < MIN_PERIOD ? MIN_PERIOD : p })
   const monthBar = (tab === 'resumen' || tab === 'pagos' || tab === 'aportes') && (
     <div className="monthbar">
-      <button className="iconbtn dark" aria-label="Mes anterior" onClick={() => setPeriod(shiftPeriod(period, -1))}>
+      <button className="iconbtn dark" aria-label="Mes anterior" disabled={period <= MIN_PERIOD} style={period <= MIN_PERIOD ? { opacity: .3 } : undefined}
+        onClick={() => setPeriod(shiftPeriod(period, -1))}>
         <Ic name="chevron" style={{ transform: 'rotate(90deg)' }} />
       </button>
       <b>{periodLabel(period)}</b>
