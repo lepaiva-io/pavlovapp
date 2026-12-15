@@ -5,16 +5,16 @@ import Resumen from './Resumen'
 import Pagos from './Pagos'
 import Aportes from './Aportes'
 import Docs from './Docs'
-import Movimientos from './Movimientos'
 
-export type HogarTab = 'resumen' | 'pagos' | 'aportes' | 'docs' | 'movs'
+// 'mascota' lo dibuja Shell (sección Aurora). Cartolas (Movimientos) queda oculto por ahora.
+export type HogarTab = 'resumen' | 'pagos' | 'aportes' | 'docs' | 'mascota'
 
 export const HOGAR_NAV: { key: HogarTab; ic: string; label: string }[] = [
   { key: 'resumen', ic: 'home', label: 'Resumen' },
   { key: 'pagos', ic: 'checkcircle', label: 'Pagos' },
   { key: 'aportes', ic: 'users', label: 'Aportes' },
   { key: 'docs', ic: 'note', label: 'Docs' },
-  { key: 'movs', ic: 'upload', label: 'Cartolas' },
+  { key: 'mascota', ic: 'paw', label: 'Mascota' },
 ]
 
 export default function Hogar({ tab }: { tab: HogarTab }) {
@@ -37,7 +37,6 @@ export default function Hogar({ tab }: { tab: HogarTab }) {
       {tab === 'pagos' && <Pagos period={period} />}
       {tab === 'aportes' && <Aportes period={period} />}
       {tab === 'docs' && <Docs />}
-      {tab === 'movs' && <Movimientos />}
     </>
   )
 }

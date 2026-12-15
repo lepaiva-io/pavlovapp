@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Spinner } from '../ui'
-import { CAT_COLOR, clp, clpShort, commitmentStatus, expectedContributions } from '../../lib/hogar'
+import { CAT_COLOR, clp, clpShort, commitmentAmount, commitmentStatus, expectedContributions, spentOn } from '../../lib/hogar'
 import type { Doc } from '../../lib/hogar'
 import { daysFromToday, fmtDate } from '../../lib/helpers'
 import { useHogar } from './useHogar'
@@ -34,13 +34,21 @@ export default function Resumen({ period }: { period: string }) {
     <div className="card"><h2>Empecemos</h2><p className="muted">Agrega los compromisos del hogar en la pestaña Pagos, y en Aportes define cuánto pone cada uno.</p></div>
   )
   const paidIds = new Set(h.payments.map((p) => p.commitment_id))
-  const total = active.reduce((a, c) => a + c.amount, 0)
-  const pend = active.filter((c) => !paidIds.has(c.id)).reduce((a, c) => a + c.amount, 0)
-  const late = active.filter((c) => commitmentStatus(c, period, paidIds.has(c.id)) === 'atrasado')
+  const comps = active.filter((c) => c.kind === 'compromiso')
+  const budgets = active.filter((c) => c.kind === 'presupuesto')
+  const nPaid = comps.filter((c) => paidIds.has(c.id)).length
+  const paidTotal = h.payments.filter((p) => comps.some((c) => c.id === p.commitment_id)).reduce((a, p) => a + p.amount, 0)
+  const late = comps.filter((c) => commitmentStatus(c, period, paidIds.has(c.id)) === 'atrasado')
+  const spentTotal = budgets.reduce((a, c) => a + spentOn(c, h.spends), 0)
+  const capTotal = budgets.reduce((a, c) => a + (c.amount ?? 0), 0)
+  const overB = budgets.filter((c) => c.amount != null && spentOn(c, h.spends) > c.amount)
+  // En qué se va: lo real del mes (pagos + gastos de presupuesto)
   const byCat = new Map<string, number>()
-  active.forEach((c) => byCat.set(c.category, (byCat.get(c.category) || 0) + c.amount))
+  comps.forEach((c) => { const v = paidIds.has(c.id) ? commitmentAmount(c, h.payments) ?? 0 : 0; if (v) byCat.set(c.category, (byCat.get(c.category) || 0) + v) })
+  budgets.forEach((c) => { const v = spentOn(c, h.spends); if (v) byCat.set(c.category, (byCat.get(c.category) || 0) + v) })
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1])
-  const exp = expectedContributions(h.commitments, h.shares)
+  const catTotal = cats.reduce((a, [, v]) => a + v, 0)
+  const exp = expectedContributions(h.commitments, h.shares, h.payments)
   const done = new Map(h.contributions.map((k) => [k.member_id, k]))
 
   return (
@@ -55,23 +63,38 @@ export default function Resumen({ period }: { period: string }) {
       {late.length > 0 && (
         <div className="alert-row over"><b>{late.length === 1 ? '1 pago atrasado' : late.length + ' pagos atrasados'}:</b>&nbsp;{late.map((c) => c.name).join(', ')}</div>
       )}
-      <div className="card">
-        <div className="spread"><span className="muted">Gasto del mes</span><span className="muted">{active.length - active.filter((c) => !paidIds.has(c.id)).length} de {active.length} pagados</span></div>
-        <div className="big">{clp(total)}</div>
-        <div className="progbar"><span style={{ width: ((total - pend) / total * 100).toFixed(0) + '%' }} /></div>
-        <div className="muted" style={{ marginTop: 6 }}>Pendiente: <b style={{ color: 'var(--ink)' }}>{clp(pend)}</b></div>
-      </div>
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>En qué se va</h3>
-        <div className="stackbar" role="img" aria-label="Gasto por categoría">
-          {cats.map(([k, v]) => <span key={k} style={{ width: (v / total * 100) + '%', background: CAT_COLOR[k] || CAT_COLOR.Otros }} />)}
+      {overB.length > 0 && (
+        <div className="alert-row over"><b>Sobre el tope:</b>&nbsp;{overB.map((c) => c.name).join(', ')}</div>
+      )}
+      {comps.length > 0 && (
+        <div className="card">
+          <div className="spread"><span className="muted">Compromisos del mes</span><span className="muted">{nPaid} de {comps.length} pagados</span></div>
+          <div className="big">{clp(paidTotal)}</div>
+          <div className="progbar"><span style={{ width: (nPaid / comps.length * 100).toFixed(0) + '%' }} /></div>
+          <div className="muted" style={{ marginTop: 6 }}>Pagado hasta ahora. Falta: {comps.filter((c) => !paidIds.has(c.id)).map((c) => c.name.split(' (')[0]).join(', ') || 'nada'}</div>
         </div>
-        <div className="legend">
-          {cats.map(([k, v]) => (
-            <div key={k}><i style={{ background: CAT_COLOR[k] || CAT_COLOR.Otros }} /><span className="grow">{k}</span><span className="muted">{clpShort(v)}</span></div>
-          ))}
+      )}
+      {budgets.length > 0 && (
+        <div className="card">
+          <div className="spread"><span className="muted">Presupuestos del mes</span><span className="muted">{capTotal ? 'Tope ' + clp(capTotal) : ''}</span></div>
+          <div className="big">{clp(spentTotal)}</div>
+          {capTotal > 0 && <div className="progbar"><span style={{ width: Math.min(100, spentTotal / capTotal * 100).toFixed(0) + '%', background: spentTotal > capTotal ? 'var(--rose)' : undefined }} /></div>}
+          <div className="muted" style={{ marginTop: 6 }}>Gastado contra los topes{capTotal ? '. Queda ' + clp(Math.max(0, capTotal - spentTotal)) : ''}</div>
         </div>
-      </div>
+      )}
+      {catTotal > 0 && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>En qué se va (real del mes)</h3>
+          <div className="stackbar" role="img" aria-label="Gasto por categoría">
+            {cats.map(([k, v]) => <span key={k} style={{ width: (v / catTotal * 100) + '%', background: CAT_COLOR[k] || CAT_COLOR.Otros }} />)}
+          </div>
+          <div className="legend">
+            {cats.map(([k, v]) => (
+              <div key={k}><i style={{ background: CAT_COLOR[k] || CAT_COLOR.Otros }} /><span className="grow">{k}</span><span className="muted">{clpShort(v)}</span></div>
+            ))}
+          </div>
+        </div>
+      )}
       {exp.length > 0 && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>Aportes a la cuenta común</h3>

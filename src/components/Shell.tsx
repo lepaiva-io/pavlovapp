@@ -11,7 +11,6 @@ import Ajustes from './Ajustes'
 import Hogar, { HOGAR_NAV } from './hogar/Hogar'
 import type { HogarTab } from './hogar/Hogar'
 
-type Section = 'hogar' | 'mascotas'
 type PetTab = 'inicio' | 'ficha' | 'diario' | 'entreno'
 
 const PET_NAV: { key: PetTab; ic: string; label: string }[] = [
@@ -21,39 +20,45 @@ const PET_NAV: { key: PetTab; ic: string; label: string }[] = [
   { key: 'entreno', ic: 'cap', label: 'Entreno' },
 ]
 
-const SECTION_KEY = 'tybo.section'
-
 export default function Shell() {
   const { pets, pet, setPet, family, loading, openModal } = useApp()
-  const [section, setSectionState] = useState<Section>(() => (localStorage.getItem(SECTION_KEY) as Section) || 'hogar')
   const [petTab, setPetTab] = useState<PetTab>('inicio')
-  const [hogarTab, setHogarTab] = useState<HogarTab>('resumen')
+  const [tab, setTab] = useState<HogarTab>('resumen')
   const [settings, setSettings] = useState(false)
-
-  const setSection = (s: Section) => { setSectionState(s); localStorage.setItem(SECTION_KEY, s) }
+  const isPet = tab === 'mascota'
 
   const petContent = () => {
-    if (petTab === 'inicio') return <Inicio />
-    if (petTab === 'ficha') return <Ficha />
-    if (petTab === 'diario') return <Diario />
-    return <Entreno />
+    if (!pet) return (
+      <div className="card"><h2>Mascota</h2><p className="muted">Aún no hay mascotas registradas.</p>
+        <button className="btn" onClick={() => { if (family) openModal(<PetForm />) }}><Ic name="plus" /> Agregar mascota</button></div>
+    )
+    return (
+      <>
+        <div className="subtabs">
+          {PET_NAV.map((n) => (
+            <button key={n.key} className={petTab === n.key ? 'on' : ''} onClick={() => setPetTab(n.key)}><Ic name={n.ic} /> {n.label}</button>
+          ))}
+        </div>
+        {petTab === 'inicio' && <Inicio />}
+        {petTab === 'ficha' && <Ficha />}
+        {petTab === 'diario' && <Diario />}
+        {petTab === 'entreno' && <Entreno />}
+      </>
+    )
   }
 
   return (
     <div>
       <header className="top">
         <div className="paw"><PawLogo /></div>
-        <div className="seg" role="tablist" aria-label="Sección">
-          <button role="tab" aria-selected={section === 'hogar'} className={section === 'hogar' ? 'on' : ''} onClick={() => setSection('hogar')}>Hogar</button>
-          <button role="tab" aria-selected={section === 'mascotas'} className={section === 'mascotas' ? 'on' : ''} onClick={() => setSection('mascotas')}>Mascotas</button>
-        </div>
-        {section === 'mascotas' && pets.length > 1 && (
+        <b style={{ fontSize: 18 }}>{isPet ? pet?.name || 'Mascota' : 'TYBO'}</b>
+        {isPet && pets.length > 1 && (
           <select value={pet?.id || ''} onChange={(e) => setPet(pets.find((p) => p.id === e.target.value) || null)} title="Mascota">
             {pets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
         <div className="sp" />
-        {section === 'mascotas' && (
+        {isPet && (
           <button className="iconbtn" title="Agregar mascota" aria-label="Agregar mascota" onClick={() => { if (family) openModal(<PetForm />) }}>
             <Ic name="plus" style={{ width: 18, height: 18, verticalAlign: '-.2em' }} />
           </button>
@@ -64,21 +69,15 @@ export default function Shell() {
       </header>
 
       <div className="wrap">
-        {loading ? <Spinner /> : section === 'hogar' ? <Hogar tab={hogarTab} /> : petContent()}
+        {loading ? <Spinner /> : isPet ? petContent() : <Hogar tab={tab} />}
       </div>
 
       <nav className="tabs">
-        {section === 'hogar'
-          ? HOGAR_NAV.map((n) => (
-            <button key={n.key} className={hogarTab === n.key ? 'active' : ''} onClick={() => setHogarTab(n.key)}>
-              <span className="ic"><Ic name={n.ic} /></span>{n.label}
-            </button>
-          ))
-          : PET_NAV.map((n) => (
-            <button key={n.key} className={petTab === n.key ? 'active' : ''} onClick={() => setPetTab(n.key)}>
-              <span className="ic"><Ic name={n.ic} /></span>{n.label}
-            </button>
-          ))}
+        {HOGAR_NAV.map((n) => (
+          <button key={n.key} className={tab === n.key ? 'active' : ''} onClick={() => setTab(n.key)}>
+            <span className="ic"><Ic name={n.ic} /></span>{n.label}
+          </button>
+        ))}
       </nav>
 
       {settings && <Ajustes onClose={() => setSettings(false)} />}
