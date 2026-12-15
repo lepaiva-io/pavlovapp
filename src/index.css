@@ -345,3 +345,8 @@ button.pill{cursor:pointer;min-width:84px;min-height:28px;text-align:center}
 .budrow{display:block;width:100%;text-align:left;font-family:inherit;color:var(--ink);cursor:pointer}
 .budrow.off{opacity:.55}
 .budrow .catdot{display:inline-block;width:10px;height:10px;border-radius:50%;align-self:auto}
+.folder{padding:0 14px}
+.folderhead{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:14px 0;font-family:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.folderhead .t{flex:1;font-weight:800;font-size:15px}
+.folder .docrow{border-top:1px solid var(--line);padding:10px 0}
+a.payinfo{text-decoration:none}

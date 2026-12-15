@@ -25,7 +25,8 @@ export interface Txn {
 }
 
 export const CATEGORIES = ['Vivienda', 'Servicios', 'Tarjeta familiar', 'Alimentación', 'Mascota', 'Transporte', 'Salud', 'Educación', 'Otros']
-export const DOC_CATEGORIES = ['Vivienda', 'Auto', 'Identidad', 'Seguros', 'Salud', 'Otros']
+// Mismo orden que las carpetas de "Documentos Familiares" en OneDrive (01_Identidad … 07_Viajes)
+export const DOC_CATEGORIES = ['Identidad', 'Vivienda', 'Auto', 'Seguros y salud', 'Créditos', 'Mascotas', 'Viajes', 'Otros']
 
 // Colores por categoría (distinguibles también por luminosidad)
 export const CAT_COLOR: Record<string, string> = {
