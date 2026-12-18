@@ -9,6 +9,7 @@ import Diario from './tabs/Diario'
 import Entreno from './tabs/Entreno'
 import Ajustes from './Ajustes'
 import Hogar, { HOGAR_NAV } from './hogar/Hogar'
+import { Fab } from './hogar/Quick'
 import type { HogarTab } from './hogar/Hogar'
 
 type PetTab = 'inicio' | 'ficha' | 'diario' | 'entreno'
@@ -23,7 +24,7 @@ const PET_NAV: { key: PetTab; ic: string; label: string }[] = [
 export default function Shell() {
   const { pets, pet, setPet, family, loading, openModal } = useApp()
   const [petTab, setPetTab] = useState<PetTab>('inicio')
-  const [tab, setTab] = useState<HogarTab>('resumen')
+  const [tab, setTab] = useState<HogarTab>('hoy')
   const [settings, setSettings] = useState(false)
   const isPet = tab === 'mascota'
 
@@ -51,7 +52,7 @@ export default function Shell() {
     <div>
       <header className="top">
         <div className="paw"><PawLogo /></div>
-        <b style={{ fontSize: 18 }}>{isPet ? pet?.name || 'Mascota' : 'TYBO'}</b>
+        <b style={{ fontSize: 18 }}>{isPet ? pet?.name || 'Aurora' : 'TYBO'}</b>
         {isPet && pets.length > 1 && (
           <select value={pet?.id || ''} onChange={(e) => setPet(pets.find((p) => p.id === e.target.value) || null)} title="Mascota">
             {pets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -69,16 +70,18 @@ export default function Shell() {
       </header>
 
       <div className="wrap">
-        {loading ? <Spinner /> : isPet ? petContent() : <Hogar tab={tab} />}
+        {loading ? <Spinner /> : isPet ? petContent() : <Hogar tab={tab} setTab={setTab} />}
       </div>
 
       <nav className="tabs">
         {HOGAR_NAV.map((n) => (
-          <button key={n.key} className={tab === n.key ? 'active' : ''} onClick={() => setTab(n.key)}>
+          <button key={n.key} className={tab === n.key ? 'active' : ''} onClick={() => { setTab(n.key); window.scrollTo(0, 0) }}>
             <span className="ic"><Ic name={n.ic} /></span>{n.label}
           </button>
         ))}
       </nav>
+
+      {!isPet && tab !== 'docs' && !loading && <Fab />}
 
       {settings && <Ajustes onClose={() => setSettings(false)} />}
     </div>

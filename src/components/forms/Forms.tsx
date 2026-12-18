@@ -246,7 +246,7 @@ export function ManageFamily() {
         </div>
       )) : <div className="empty">Sin miembros.</div>}
       <h3 style={{ color: 'var(--teal)' }}>Invitar a alguien</h3>
-      <p className="muted" style={{ fontSize: 13 }}>Escribe su correo. Cuando inicie sesión con ese mismo correo, verá y podrá registrar tus mascotas.</p>
+      <p className="muted" style={{ fontSize: 13 }}>Escribe su correo. Cuando inicie sesión con ese mismo correo, entra a la familia y ve todo lo del hogar.</p>
       <form onSubmit={invite}>
         <Field label="Correo a invitar" name="inv" type="email" placeholder="persona@ejemplo.com" />
         <SelectF label="Rol" name="role" defaultValue="member" options={[['member', 'Puede registrar'], ['viewer', 'Solo ver'], ['owner', 'Administrador']]} />
