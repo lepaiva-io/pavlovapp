@@ -10,6 +10,8 @@ import type { Reminder } from '../../lib/types'
 import { daysFromToday, fmtDate, longDate } from '../../lib/helpers'
 import { useHogar } from './useHogar'
 import { TaskSheet, completeTask, toggleContribution, usePay } from './Quick'
+import { MetasCard } from './Metas'
+import { currentSub, isIOS, pushSupported } from '../../lib/push'
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 const shortDate = (iso: string) => { const [, m, d] = iso.split('-').map(Number); return d + ' ' + MES[m - 1] }
@@ -31,6 +33,13 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
   const [docs, setDocs] = useState<Doc[]>([])
   const [rems, setRems] = useState<Reminder[]>([])
   const [busy, setBusy] = useState<string | null>(null)
+  // Sugerir activar avisos si este celular aún no los tiene (se puede descartar)
+  const [askPush, setAskPush] = useState(false)
+  useEffect(() => {
+    if (localStorage.getItem('tybo_push_hint') === 'no') return
+    if (!pushSupported()) { setAskPush(isIOS()); return }
+    currentSub().then((s) => setAskPush(!s))
+  }, [])
 
   useEffect(() => {
     if (!family) return
@@ -70,6 +79,14 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
           <button onClick={goMes}><b>{clp(spent)}</b><span>gastos del mes</span></button>
         </div>
       </div>
+
+      {askPush && (
+        <div className="pushhint">
+          <Ic name="bell" />
+          <span className="grow">Activa los avisos para que el celular te recuerde lo que vence. Está en Ajustes › Avisos.</span>
+          <button className="fs-x" aria-label="Ocultar" onClick={() => { localStorage.setItem('tybo_push_hint', 'no'); setAskPush(false) }}>×</button>
+        </div>
+      )}
 
       {unpaid.length > 0 && (
         <section className="hoy-sec">
@@ -165,6 +182,8 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
           })}
         </section>
       )}
+
+      <MetasCard />
 
       {total === 0 && <div className="empty">No hay nada pendiente. Usa el botón + para anotar un gasto o una tarea.</div>}
     </div>

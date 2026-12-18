@@ -7,10 +7,20 @@ import { ManageFamily } from './forms/Forms'
 import { SharesForm } from './hogar/HogarForms'
 import type { Share } from '../lib/hogar'
 import type { Member } from '../lib/types'
+import { currentSub, disablePush, enablePush, isIOS, isStandalone, pushSupported, testPush } from '../lib/push'
 
 // Ajustes del hogar: familia (miembros y aportes) y la app
 export default function Ajustes({ onClose }: { onClose: () => void }) {
-  const { family, user, openModal, dataVersion } = useApp()
+  const { family, user, openModal, dataVersion, toast } = useApp()
+  const [pushOn, setPushOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { currentSub().then((s) => setPushOn(!!s)) }, [])
+  const onPush = async () => {
+    setBusy(true)
+    if (pushOn) { await disablePush(); setPushOn(false); toast('Avisos desactivados en este celular') }
+    else { const err = await enablePush(family!.id); if (err) toast(err); else { setPushOn(true); toast('Avisos activados') } }
+    setBusy(false)
+  }
   const [theme, setTheme] = useState(effectiveTheme())
   const [members, setMembers] = useState<Member[]>([])
   const [shares, setShares] = useState<Share[]>([])
@@ -41,6 +51,23 @@ export default function Ajustes({ onClose }: { onClose: () => void }) {
             <button className="btn sm sec" onClick={() => openModal(<ManageFamily />)}>Invitar</button>
             <button className="btn sm sec" onClick={() => openModal(<SharesForm shares={shares} />)}>Cuánto aporta cada uno</button>
           </div>
+        </div>
+
+        <div className="grouplbl" style={{ margin: '16px 2px 8px' }}>Avisos</div>
+        <div className="card">
+          <div className="setrow" style={pushOn ? undefined : { borderBottom: 'none' }}>
+            <div className="lab"><Ic name="bell" /> <span>Notificaciones en este celular<br /><span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>Resumen diario a las 9:00 con lo que vence o está atrasado</span></span></div>
+            <button className={'btn sm' + (pushOn ? ' sec' : '')} disabled={busy || pushOn === null} onClick={onPush}>{pushOn ? 'Desactivar' : 'Activar'}</button>
+          </div>
+          {!pushSupported() && isIOS() && !isStandalone() && (
+            <p className="muted" style={{ fontSize: 13 }}>En iPhone, primero instala TYBO: botón Compartir › “Agregar a pantalla de inicio”, y ábrela desde ese ícono.</p>
+          )}
+          {pushOn && (
+            <div className="setrow" style={{ borderBottom: 'none' }}>
+              <div className="lab"><Ic name="check" /> Mandar una prueba</div>
+              <button className="btn sm sec" onClick={async () => toast(await testPush())}>Probar</button>
+            </div>
+          )}
         </div>
 
         <div className="grouplbl" style={{ margin: '16px 2px 8px' }}>App</div>
