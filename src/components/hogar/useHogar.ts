@@ -5,28 +5,46 @@ import type { Commitment, Contribution, Payment, Share, Spend } from '../../lib/
 
 export interface HogarData {
   shares: Share[]; commitments: Commitment[]; payments: Payment[]; contributions: Contribution[]; spends: Spend[]
+  // último monto pagado de cada compromiso antes de este mes (para sugerir el monto de los variables)
+  lastPaid: Map<string, number>
+  // user_id -> nombre a mostrar (para decir quién anotó un gasto)
+  whoByUser: Map<string, string>
   loading: boolean; reload: () => Promise<void>
 }
+
+type D = Omit<HogarData, 'loading' | 'reload'>
+const EMPTY: D = { shares: [], commitments: [], payments: [], contributions: [], spends: [], lastPaid: new Map(), whoByUser: new Map() }
 
 // Carga lo necesario para un mes (period = YYYY-MM-01)
 export function useHogar(period: string): HogarData {
   const { family, dataVersion } = useApp()
-  const [d, setD] = useState<Omit<HogarData, 'loading' | 'reload'>>({ shares: [], commitments: [], payments: [], contributions: [], spends: [] })
+  const [d, setD] = useState<D>(EMPTY)
   const [loading, setLoading] = useState(true)
 
   const reload = useCallback(async () => {
     if (!family) return
     const fid = family.id
-    const [s, c, p, k, g] = await Promise.all([
+    const [s, c, p, k, g, prev, fm] = await Promise.all([
       sb.from('hogar_shares').select('*').eq('family_id', fid).order('display_name'),
       sb.from('hogar_commitments').select('*').eq('family_id', fid).order('sort').order('created_at'),
       sb.from('hogar_payments').select('*').eq('family_id', fid).eq('period', period),
       sb.from('hogar_contributions').select('*').eq('family_id', fid).eq('period', period),
-      sb.from('hogar_budget_spends').select('*').eq('family_id', fid).eq('period', period).order('spent_on'),
+      sb.from('hogar_budget_spends').select('*').eq('family_id', fid).eq('period', period).order('created_at', { ascending: false }),
+      sb.from('hogar_payments').select('commitment_id,amount,period').eq('family_id', fid).lt('period', period).order('period', { ascending: false }).limit(200),
+      sb.from('family_members').select('id,user_id').eq('family_id', fid),
     ])
+    const shares = (s.data || []) as Share[]
+    const lastPaid = new Map<string, number>()
+    for (const r of (prev.data || []) as { commitment_id: string; amount: number }[]) if (!lastPaid.has(r.commitment_id)) lastPaid.set(r.commitment_id, r.amount)
+    const whoByUser = new Map<string, string>()
+    for (const m of (fm.data || []) as { id: string; user_id: string | null }[]) {
+      const n = shares.find((x) => x.member_id === m.id)?.display_name
+      if (m.user_id && n) whoByUser.set(m.user_id, n)
+    }
     setD({
-      shares: (s.data || []) as Share[], commitments: (c.data || []) as Commitment[],
+      shares, commitments: (c.data || []) as Commitment[],
       payments: (p.data || []) as Payment[], contributions: (k.data || []) as Contribution[], spends: (g.data || []) as Spend[],
+      lastPaid, whoByUser,
     })
     setLoading(false)
   }, [family, period])

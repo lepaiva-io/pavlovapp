@@ -12,8 +12,27 @@ export interface Commitment {
   payer_member_id: string | null; payment_method: string | null; due_day: number | null;
   notes: string | null; active: boolean; sort: number; parts: string[] | null
 }
-export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null }
-export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null }
+export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null; confirmed: boolean }
+export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null; created_by: string | null; created_at: string }
+export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+export interface Task {
+  id: string; family_id: string; title: string; notes: string | null; assignee_member_id: string | null;
+  due_on: string | null; repeat: Repeat; done_at: string | null; last_done_on: string | null
+}
+export const REPEAT_LABEL: Record<Repeat, string> = {
+  none: 'Una vez', daily: 'Todos los días', weekly: 'Cada semana', monthly: 'Cada mes', quarterly: 'Cada 3 meses', yearly: 'Cada año',
+}
+// Próxima fecha de una tarea periódica a partir de la fecha que tocaba (YYYY-MM-DD)
+export function nextDue(from: string, r: Repeat): string {
+  const [y, m, d] = from.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  if (r === 'daily') dt.setDate(dt.getDate() + 1)
+  else if (r === 'weekly') dt.setDate(dt.getDate() + 7)
+  else if (r === 'monthly') dt.setMonth(dt.getMonth() + 1)
+  else if (r === 'quarterly') dt.setMonth(dt.getMonth() + 3)
+  else if (r === 'yearly') dt.setFullYear(dt.getFullYear() + 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
 export interface Contribution { id: string; member_id: string; period: string; amount: number; transferred_on: string }
 export interface Doc {
   id: string; family_id: string; title: string; category: string; url: string | null;
@@ -58,16 +77,28 @@ export const periodLabel = (p: string): string => {
   return `${MESES[m - 1]} ${y}`
 }
 
+// Día de pago por defecto cuando el compromiso no tiene uno propio
+export const DEFAULT_DUE_DAY = 10
+export const dueDay = (c: Commitment): number => c.due_day ?? DEFAULT_DUE_DAY
+// Fecha de vencimiento de un compromiso en un período (YYYY-MM-DD), ajustada a meses cortos
+export function dueDate(c: Commitment, period: string): string {
+  const [y, m] = period.split('-').map(Number)
+  const last = new Date(y, m, 0).getDate()
+  return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(dueDay(c), last)).padStart(2, '0')}`
+}
+
 // Estado de un compromiso en el período: pagado, atrasado (pasó el día de pago) o pendiente
 export function commitmentStatus(c: Commitment, period: string, paid: boolean): 'pagado' | 'atrasado' | 'pendiente' {
   if (paid) return 'pagado'
-  if (!c.due_day) return 'pendiente'
   const now = new Date()
   const cur = periodOf(now)
   if (period < cur) return 'atrasado'
-  if (period === cur && now.getDate() > c.due_day) return 'atrasado'
+  if (period === cur && now.getDate() > dueDay(c)) return 'atrasado'
   return 'pendiente'
 }
+
+// Monto sugerido para marcar pagado en un toque: el estimado o, si es variable, lo pagado la última vez
+export const suggestedAmount = (c: Commitment, last: Map<string, number>): number | null => c.amount ?? last.get(c.id) ?? null
 
 // Monto de un compromiso en el mes: lo pagado si ya se pagó; si no, el estimado (o null = por definir)
 export const commitmentAmount = (c: Commitment, payments: Payment[]): number | null =>
@@ -81,7 +112,7 @@ export const spentOn = (c: Commitment, spends: Spend[]): number =>
 // su parte (monto fijo si lo tiene; si no, porcentaje del gasto conocido) menos lo que paga directo
 export function expectedContributions(commitments: Commitment[], shares: Share[], payments: Payment[] = []) {
   const active = commitments.filter((c) => c.active)
-  const total = active.reduce((a, c) => a + (c.kind === 'presupuesto' ? c.amount ?? 0 : commitmentAmount(c, payments) ?? 0), 0)
+  const total = active.filter((c) => c.kind === 'compromiso').reduce((a, c) => a + (commitmentAmount(c, payments) ?? 0), 0)
   return shares.map((s) => {
     const direct = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === s.member_id)
       .reduce((a, c) => a + (commitmentAmount(c, payments) ?? 0), 0)

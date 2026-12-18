@@ -1,6 +1,6 @@
-# Pavlovapp — Vite + React + TypeScript
+# TYBO — finanzas y organización del hogar
 
-Ficha, salud y plan de entrenamiento de mascotas. Frontend SPA sobre Supabase (auth por enlace mágico / OTP, datos con RLS por familia). PWA instalable.
+PWA mobile first (Vite + React + TypeScript) sobre Supabase (auth por correo, datos con RLS por familia). Viene de Pavlovapp (ficha de mascotas), que quedó como la pestaña Aurora.
 
 ## Desarrollo
 
@@ -8,19 +8,17 @@ Ficha, salud y plan de entrenamiento de mascotas. Frontend SPA sobre Supabase (a
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # genera /dist
-npm run preview  # sirve /dist localmente
 ```
 
 La URL y la clave *publishable* de Supabase están en `src/lib/supabase.ts` (clave de cliente, pública por diseño y protegida por RLS).
 
 ## Estructura
 
-- `src/state/store.tsx` — estado global (sesión, familia/mascotas, modal, toast).
-- `src/components/tabs/` — Ficha (con bloque **Hoy**), Médico, Diario, Entreno, Alertas, Contactos.
-- `src/components/forms/` — formularios y onboarding.
-- `src/components/QuickLog.tsx` — registro de un toque (tabla `daily_events`).
-- `src/components/WeightChart.tsx` — curva de peso con objetivo.
-- `src/features/pdf.ts` — exportar ficha para la vet (jsPDF, carga diferida).
+- Pestañas: **Hoy** (pendientes con su botón), **Mes** (pagos, gastos y aportes), **Pizarra** (tareas y recordatorios periódicos), **Docs** (enlaces a OneDrive) y **Aurora** (mascota).
+- `src/components/hogar/` — sección Hogar. `Quick.tsx` reúne el registro rápido (botón +, marcar pagado en un toque, anotar gasto, tareas).
+- `src/lib/hogar.ts` — tipos y reglas (día de pago por defecto, monto sugerido, aportes, repetición de tareas).
+- `src/components/tabs/` — Aurora (ficha, médico, diario, entreno, avisos, contactos).
+- `supabase/migrations/` — esquema de la sección Hogar.
 
 ## Deploy en Vercel
 
