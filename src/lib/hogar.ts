@@ -120,3 +120,14 @@ export function expectedContributions(commitments: Commitment[], shares: Share[]
     return { ...s, part, direct, toCommon: Math.max(0, part - direct) }
   })
 }
+
+// Metas de ahorro
+export interface Goal { id: string; family_id: string; name: string; target: number; due_on: string | null; archived: boolean }
+export interface GoalMove { id: string; goal_id: string; amount: number; moved_on: string; note: string | null; created_by: string | null }
+// Cuánto habría que juntar por mes para llegar a tiempo (null si no hay fecha o ya se llegó)
+export function monthlyNeeded(g: Goal, saved: number, today = new Date()): number | null {
+  if (!g.due_on || saved >= g.target) return null
+  const [y, m] = g.due_on.split('-').map(Number)
+  const months = Math.max(1, (y - today.getFullYear()) * 12 + (m - 1 - today.getMonth()))
+  return Math.ceil((g.target - saved) / months)
+}

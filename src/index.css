@@ -389,3 +389,9 @@ input.amount{font-size:30px;font-weight:800;padding:12px 14px;letter-spacing:-.5
 nav.tabs button{min-height:50px}
 .pill{min-height:30px;padding:5px 12px}
 .wrap{padding-bottom:150px}
+/* ===== TYBO fase 2 ===== */
+.goal{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;font-family:inherit;color:var(--ink)}
+.goal .progbar{margin-top:8px}
+.pushhint{display:flex;align-items:center;gap:10px;background:var(--brand-soft);color:var(--brand-d);border-radius:14px;padding:10px 8px 10px 14px;margin-bottom:14px;font-size:14px}
+.pushhint .ic-svg{width:20px;height:20px;flex:0 0 auto}
+.pushhint .fs-x{font-size:22px;min-width:36px;min-height:36px}
