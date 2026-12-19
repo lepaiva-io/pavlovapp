@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // El registro lo hace main.tsx (virtual:pwa-register) para revisar y aplicar versiones nuevas solo
+      injectRegister: null,
       // push-sw.js agrega las notificaciones push al service worker generado
       workbox: { importScripts: ['/push-sw.js'] },
       includeAssets: ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
