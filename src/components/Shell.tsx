@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useApp } from '../state/store'
 import { Ic } from '../lib/icons'
-import { PawLogo, Spinner } from './ui'
+import { PawLogo, TyboLogo, Spinner } from './ui'
 import { PetForm } from './forms/Forms'
 import Inicio from './tabs/Inicio'
 import Ficha from './tabs/Ficha'
@@ -51,8 +51,8 @@ export default function Shell() {
   return (
     <div>
       <header className="top">
-        <div className="paw"><PawLogo /></div>
-        <b style={{ fontSize: 18 }}>{isPet ? pet?.name || 'Aurora' : 'TYBO'}</b>
+        {isPet ? <div className="paw"><PawLogo /></div> : <div className="logo"><TyboLogo /></div>}
+        <b style={{ fontSize: 21, fontWeight: 800, letterSpacing: '-.3px' }}>{isPet ? pet?.name || 'Aurora' : 'TYBO'}</b>
         {isPet && pets.length > 1 && (
           <select value={pet?.id || ''} onChange={(e) => setPet(pets.find((p) => p.id === e.target.value) || null)} title="Mascota">
             {pets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

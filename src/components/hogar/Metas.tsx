@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
-import { Ic } from '../../lib/icons'
 import { ModalShell, Gap } from '../ui'
 import { clp, monthlyNeeded } from '../../lib/hogar'
 import type { Goal, GoalMove } from '../../lib/hogar'
@@ -23,17 +22,11 @@ export function MetasCard() {
       sb.from('hogar_goal_moves').select('*').eq('family_id', family.id).order('moved_on', { ascending: false }),
     ]).then(([g, m]) => { setGoals((g.data || []) as Goal[]); setMoves((m.data || []) as GoalMove[]) })
   }, [family, dataVersion])
-  if (goals === null) return null
+  if (goals === null || goals.length === 0) return null
   const saved = (id: string) => moves.filter((m) => m.goal_id === id).reduce((a, m) => a + m.amount, 0)
   return (
     <section className="hoy-sec">
       <h3>Metas de ahorro</h3>
-      {goals.length === 0 && (
-        <button className="todo txtbtn" style={{ width: '100%' }} onClick={() => openModal(<GoalForm />)}>
-          <div className="grow"><div className="t">Crear una meta</div><div className="d">Vacaciones, fondo de emergencia…</div></div>
-          <span className="act sec"><Ic name="plus" /> Nueva</span>
-        </button>
-      )}
       {goals.map((g) => {
         const s = saved(g.id)
         const pct = Math.min(100, Math.max(0, s / g.target * 100))
@@ -48,7 +41,6 @@ export function MetasCard() {
           </button>
         )
       })}
-      {goals.length > 0 && <button className="btn ghost block sm" onClick={() => openModal(<GoalForm />)}><Ic name="plus" /> Otra meta</button>}
     </section>
   )
 }
@@ -91,7 +83,7 @@ function GoalSheet({ g, moves }: { g: Goal; moves: GoalMove[] }) {
   )
 }
 
-function GoalForm({ g }: { g?: Goal }) {
+export function GoalForm({ g }: { g?: Goal }) {
   const { family, closeModal, bumpData, toast } = useApp()
   const [name, setName] = useState(g?.name || '')
   const [target, setTarget] = useState(g ? String(g.target) : '')

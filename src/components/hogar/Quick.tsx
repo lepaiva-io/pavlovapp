@@ -1,6 +1,6 @@
 // Registro rápido (mobile first): marcar pagado en un toque, anotar un gasto, crear una tarea.
 // Todo en hojas que suben desde abajo, con el mínimo de datos.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
@@ -8,6 +8,8 @@ import { ModalShell, Gap } from '../ui'
 import { Ic } from '../../lib/icons'
 import { REPEAT_LABEL, clp, nextDue, periodLabel, periodOf, suggestedAmount } from '../../lib/hogar'
 import { useHogar } from './useHogar'
+import { CommitmentForm } from './HogarForms'
+import { GoalForm } from './Metas'
 import type { Commitment, Payment, Repeat, Share, Task } from '../../lib/hogar'
 import { fmtDate, todayISO } from '../../lib/helpers'
 
@@ -35,8 +37,8 @@ export async function savePayment(familyId: string, c: Commitment, period: strin
 }
 
 // Pide solo el monto (o el desglose si el compromiso lo tiene). Se abre cuando no hay monto sugerido.
-export function PaySheet({ c, period, suggested }: { c: Commitment; period: string; suggested: number | null }) {
-  const { family, closeModal, bumpData, toast } = useApp()
+export function PaySheet({ c, period, suggested, shares }: { c: Commitment; period: string; suggested: number | null; shares?: Share[] }) {
+  const { family, closeModal, openModal, bumpData, toast } = useApp()
   const parts = c.parts?.length ? c.parts : null
   const [amount, setAmount] = useState(suggested ? String(suggested) : '')
   const [vals, setVals] = useState<Record<string, string>>({})
@@ -70,6 +72,15 @@ export function PaySheet({ c, period, suggested }: { c: Commitment; period: stri
         <Gap h={12} />
         <button className="btn block big-btn"><Ic name="check" /> Marcar pagado</button>
       </form>
+      <div className="spread" style={{ marginTop: 6 }}>
+        <button type="button" className="linkbtn" onClick={() => openModal(<CommitmentForm c={c} shares={shares || []} />)}>Editar esta cuenta</button>
+        <button type="button" className="linkbtn" style={{ color: 'var(--muted)' }} onClick={async () => {
+          if (!confirm('¿Dejar de mostrar "' + c.name + '"? Queda guardada como inactiva y se puede reactivar desde Editar.')) return
+          const { error } = await sb.from('hogar_commitments').update({ active: false }).eq('id', c.id)
+          if (error) { toast('Error: ' + error.message); return }
+          closeModal(); bumpData(); toast(c.name + ' ya no se muestra')
+        }}>Ya no pagamos esto</button>
+      </div>
     </ModalShell>
   )
 }
@@ -77,8 +88,9 @@ export function PaySheet({ c, period, suggested }: { c: Commitment; period: stri
 // Un toque: si hay monto sugerido se marca directo; si no, se pide solo el monto
 export function usePay() {
   const { family, openModal, bumpData, toast } = useApp()
-  return async (c: Commitment, period: string, suggested: number | null) => {
-    if (suggested == null || c.parts?.length) { openModal(<PaySheet c={c} period={period} suggested={suggested} />); return }
+  // Un toque solo si el monto es fijo; si varía, se pide el monto (con el último como sugerencia)
+  return async (c: Commitment, period: string, suggested: number | null, shares?: Share[]) => {
+    if (suggested == null || c.amount == null || c.parts?.length) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} />); return }
     const { error } = await savePayment(family!.id, c, period, suggested)
     if (error) { toast('Error: ' + error.message); return }
     bumpData(); toast(c.name + ' pagado · ' + clp(suggested))
@@ -117,18 +129,41 @@ export function PaidSheet({ c, p }: { c: Commitment; p: Payment }) {
 }
 
 // ---------- GASTO ----------
+// Achica la foto (lado mayor 1600 px, JPEG) para que suba rápido con datos móviles
+async function shrinkImage(f: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(f)
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+    const cv = document.createElement('canvas')
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k)
+    cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height)
+    return await new Promise((ok) => cv.toBlob((b) => ok(b || f), 'image/jpeg', 0.8))
+  } catch { return f }
+}
 export function SpendSheet({ cats, defaultCat }: { cats: Commitment[]; defaultCat?: string }) {
   const { family, closeModal, bumpData, toast } = useApp()
   const [amount, setAmount] = useState('')
   const [cat, setCat] = useState(defaultCat || cats[0]?.id || '')
   const [note, setNote] = useState('')
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [busy, setBusy] = useState(false)
+  const preview = useMemo(() => photo ? URL.createObjectURL(photo) : null, [photo])
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!toInt(amount)) { toast('Anota el monto'); return }
     if (!cat) { toast('Elige en qué fue'); return }
+    setBusy(true)
+    let receipt_path: string | null = null
+    if (photo) {
+      receipt_path = family!.id + '/' + crypto.randomUUID() + '.jpg'
+      const up = await sb.storage.from('boletas').upload(receipt_path, photo, { contentType: 'image/jpeg' })
+      if (up.error) { setBusy(false); toast('No se pudo subir la foto: ' + up.error.message); return }
+    }
     const { error } = await sb.from('hogar_budget_spends').insert({
       family_id: family!.id, commitment_id: cat, period: periodOf(), amount: toInt(amount), spent_on: todayISO(), note: note.trim() || null,
+      ...(receipt_path ? { receipt_path } : {}),
     })
+    setBusy(false)
     if (error) { toast('Error: ' + error.message); return }
     closeModal(); bumpData(); toast('Gasto anotado')
   }
@@ -142,8 +177,18 @@ export function SpendSheet({ cats, defaultCat }: { cats: Commitment[]; defaultCa
         </div>
         <label>Detalle (opcional)</label>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Compra de la semana…" />
+        <label>Foto de la boleta (opcional)</label>
+        <div className="receipt-prev">
+          {preview && <img src={preview} alt="Boleta" />}
+          <label className="btn sec sm" style={{ margin: 0, cursor: 'pointer' }}>
+            <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }}
+              onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto(await shrinkImage(f)) }} />
+            {photo ? 'Cambiar foto' : 'Sacar foto'}
+          </label>
+          {photo && <button type="button" className="linkbtn" onClick={() => setPhoto(null)}>Quitar</button>}
+        </div>
         <p className="muted" style={{ fontSize: 13 }}>Se guarda con la fecha y hora de ahora y quién lo anotó.</p>
-        <button className="btn block big-btn"><Ic name="plus" /> Anotar</button>
+        <button className="btn block big-btn" disabled={busy}><Ic name="plus" /> {busy ? 'Guardando…' : 'Anotar'}</button>
       </form>
     </ModalShell>
   )
@@ -161,8 +206,9 @@ export function TaskSheet({ t, shares }: { t?: Partial<Task>; shares: Share[] })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) { toast('¿Qué hay que hacer?'); return }
-    if (repeat !== 'none' && !due) { toast('Una tarea que se repite necesita fecha'); return }
-    const row = { family_id: family!.id, title: title.trim(), due_on: due || null, repeat, assignee_member_id: who || null, notes: notes.trim() || null }
+    // una tarea que se repite sin fecha parte hoy
+    const dueOn = due || (repeat !== 'none' ? todayISO() : null)
+    const row = { family_id: family!.id, title: title.trim(), due_on: dueOn, repeat, assignee_member_id: who || null, notes: notes.trim() || null }
     const res = isEdit ? await sb.from('hogar_tasks').update(row).eq('id', t!.id!) : await sb.from('hogar_tasks').insert(row)
     if (res.error) { toast('Error: ' + res.error.message); return }
     closeModal(); bumpData(); toast('Guardado')
@@ -179,6 +225,7 @@ export function TaskSheet({ t, shares }: { t?: Partial<Task>; shares: Share[] })
         <input autoFocus={!isEdit} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Sacar la basura, pagar contribuciones…" />
         <label>¿Cuándo?</label>
         <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        {repeat !== 'none' && !due && <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Sin fecha, parte hoy.</p>}
         <label>¿Se repite?</label>
         <div className="chips wrapchips">
           {(Object.keys(REPEAT_LABEL) as Repeat[]).map((r) => <button type="button" key={r} className={'chip' + (repeat === r ? ' on' : '')} onClick={() => setRepeat(r)}>{REPEAT_LABEL[r]}</button>)}
@@ -200,6 +247,7 @@ export function TaskSheet({ t, shares }: { t?: Partial<Task>; shares: Share[] })
 
 // Marca hecha una tarea: las únicas se cierran; las periódicas saltan a la próxima fecha
 export async function completeTask(t: Task) {
+  if (t.last_done_on === todayISO()) return { error: { message: 'Ya se marcó hoy' } }
   if (t.repeat === 'none' || !t.due_on) return sb.from('hogar_tasks').update({ done_at: new Date().toISOString() }).eq('id', t.id)
   let next = nextDue(t.due_on, t.repeat)
   const today = todayISO()
@@ -208,7 +256,7 @@ export async function completeTask(t: Task) {
 }
 
 // ---------- MENÚ DEL BOTÓN + ----------
-export function QuickMenu({ onGasto, onPago, onTarea }: { onGasto: () => void; onPago: () => void; onTarea: () => void }) {
+export function QuickMenu({ onGasto, onPago, onMeta, onTarea }: { onGasto: () => void; onPago: () => void; onMeta: () => void; onTarea: () => void }) {
   const { closeModal } = useApp()
   const Opt = ({ ic, t, d, on }: { ic: string; t: string; d: string; on: () => void }) => (
     <button className="quickopt" onClick={on}><span className="qo-ic"><Ic name={ic} /></span><span><b>{t}</b><br /><span className="muted">{d}</span></span></button>
@@ -218,7 +266,8 @@ export function QuickMenu({ onGasto, onPago, onTarea }: { onGasto: () => void; o
       <Gap h={6} />
       <Opt ic="plus" t="Un gasto" d="Súper, Rappi, mascota…" on={onGasto} />
       <Opt ic="checkcircle" t="Un pago" d="Marcar una cuenta como pagada" on={onPago} />
-      <Opt ic="bell" t="Una tarea o recordatorio" d="Basura, contribuciones, revisión técnica…" on={onTarea} />
+      <Opt ic="target" t="Una meta de ahorro" d="Vacaciones, fondo de emergencia…" on={onMeta} />
+      <Opt ic="bell" t="Algo para la pizarra" d="Tarea o recordatorio: basura, contribuciones…" on={onTarea} />
     </ModalShell>
   )
 }
@@ -258,6 +307,7 @@ function FabSheet() {
     <QuickMenu
       onGasto={() => openModal(<SpendSheet cats={cats} />)}
       onPago={() => setStep('pago')}
+      onMeta={() => openModal(<GoalForm />)}
       onTarea={() => openModal(<TaskSheet shares={h.shares} />)} />
   )
   const paid = new Set(h.payments.map((p) => p.commitment_id))
@@ -269,7 +319,7 @@ function FabSheet() {
         return (
           <div className="todo" key={c.id}>
             <div className="grow"><div className="t ellipsis">{c.name}</div><div className="d">{sug != null ? '≈ ' + clp(sug) : 'Monto por anotar'}</div></div>
-            <button className="act" onClick={async () => { if (sug != null && !c.parts?.length) closeModal(); await pay(c, period, sug) }}><Ic name="check" /> Pagado</button>
+            <button className="act" onClick={async () => { if (sug != null && c.amount != null && !c.parts?.length) closeModal(); await pay(c, period, sug, h.shares) }}><Ic name="check" /> Pagado</button>
           </div>
         )
       })}

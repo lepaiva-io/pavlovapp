@@ -7,12 +7,13 @@ import { Spinner } from '../ui'
 import { CAT_COLOR, clp, commitmentAmount, commitmentStatus, dueDay, expectedContributions, suggestedAmount } from '../../lib/hogar'
 import { fmtDate, timeHM } from '../../lib/helpers'
 import { CommitmentForm, SharesForm } from './HogarForms'
-import { PaidSheet, SpendSheet, toggleContribution, usePay } from './Quick'
+import { PaidSheet, PaySheet, SpendSheet, toggleContribution, usePay } from './Quick'
 import { useHogar } from './useHogar'
 
 type View = 'pagos' | 'gastos' | 'aportes'
-const LABEL = { pagado: 'Pagado', pendiente: 'Pagar', atrasado: 'Atrasado' }
-const CLS = { pagado: 'ok', pendiente: 'warn', atrasado: 'rose' }
+// Rojo = falta pagar, verde = pagado
+const LABEL = { pagado: 'Pagado', pendiente: 'Pagar', atrasado: 'Pagar' }
+const CLS = { pagado: 'ok', pendiente: 'rose', atrasado: 'rose' }
 
 export default function Mes({ period }: { period: string }) {
   const [view, setView] = useState<View>('pagos')
@@ -60,13 +61,13 @@ function Pagos({ period }: { period: string }) {
             {head && <div className="grouplbl" style={{ margin: '14px 2px 6px' }}>{c.category}</div>}
             <div className={'item payrow' + (c.active ? '' : ' off')}>
               <span className="catdot" style={{ background: CAT_COLOR[c.category] || CAT_COLOR.Otros }} />
-              <button className="payinfo" onClick={() => openModal(<CommitmentForm c={c} shares={h.shares} />)}>
+              <button className="payinfo" onClick={() => !c.active ? openModal(<CommitmentForm c={c} shares={h.shares} />) : p ? openModal(<PaidSheet c={c} p={p} />) : openModal(<PaySheet c={c} period={period} suggested={sug} shares={h.shares} />)}>
                 <span className="t">{c.name}</span>
                 <span className="d">{payer(c.payer_member_id)} · día {dueDay(c)}{c.due_day ? '' : ' (por defecto)'}{c.active ? '' : ' · inactivo'}{p && !p.confirmed ? ' · por conciliar' : ''}</span>
               </button>
               <div className="payright">
                 {p ? <b>{clp(p.amount)}</b> : sug != null ? <span className="muted">≈ {clp(sug)}</span> : <span className="muted">Por definir</span>}
-                {c.active && <button className={'pill ' + CLS[st]} onClick={() => p ? openModal(<PaidSheet c={c} p={p} />) : pay(c, period, sug)}>{LABEL[st]}</button>}
+                {c.active && <button className={'pill ' + CLS[st]} onClick={() => p ? openModal(<PaidSheet c={c} p={p} />) : pay(c, period, sug, h.shares)}>{LABEL[st]}</button>}
               </div>
             </div>
           </div>
@@ -85,6 +86,11 @@ function Gastos({ period }: { period: string }) {
   const total = h.spends.reduce((a, s) => a + s.amount, 0)
   const byCat = cats.map((c) => ({ c, v: h.spends.filter((s) => s.commitment_id === c.id).reduce((a, s) => a + s.amount, 0) }))
   const name = (id: string) => h.commitments.find((c) => c.id === id)?.name.split(' (')[0] || 'Otro'
+  const openReceipt = async (path: string) => {
+    const { data, error } = await sb.storage.from('boletas').createSignedUrl(path, 300)
+    if (error || !data) { toast('No se pudo abrir la boleta'); return }
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
   const remove = async (id: string) => {
     if (!confirm('¿Borrar este gasto?')) return
     const { error } = await sb.from('hogar_budget_spends').delete().eq('id', id)
@@ -114,6 +120,7 @@ function Gastos({ period }: { period: string }) {
                 <div className="muted" style={{ fontSize: 12 }}>{fmtDate(s.spent_on)} {timeHM(s.created_at)}{s.created_by && h.whoByUser.get(s.created_by) ? ' · ' + h.whoByUser.get(s.created_by) : ''}</div>
               </div>
               <b>{clp(s.amount)}</b>
+              {s.receipt_path && <button className="iconbtn dark" aria-label="Ver boleta" onClick={() => openReceipt(s.receipt_path!)}><Ic name="note" style={{ width: 15, height: 15 }} /></button>}
               <button className="iconbtn dark" aria-label="Borrar gasto" onClick={() => remove(s.id)}><Ic name="trash" style={{ width: 15, height: 15 }} /></button>
             </div>
           ))}

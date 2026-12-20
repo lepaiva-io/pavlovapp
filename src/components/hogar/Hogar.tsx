@@ -14,7 +14,8 @@ export const HOGAR_NAV: { key: HogarTab; ic: string; label: string }[] = [
   { key: 'mes', ic: 'calendar', label: 'Mes' },
   { key: 'pizarra', ic: 'bell', label: 'Pizarra' },
   { key: 'docs', ic: 'note', label: 'Docs' },
-  { key: 'mascota', ic: 'paw', label: 'Aurora' },
+  // Aurora (mascotas) oculta por pedido de Esteban (20/12) mientras se decide qué dejar:
+  // { key: 'mascota', ic: 'paw', label: 'Aurora' },
 ]
 
 export default function Hogar({ tab, setTab }: { tab: HogarTab; setTab: (t: HogarTab) => void }) {
