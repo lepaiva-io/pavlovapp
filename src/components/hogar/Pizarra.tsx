@@ -6,7 +6,7 @@ import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
 import { REPEAT_LABEL } from '../../lib/hogar'
 import type { Share, Task } from '../../lib/hogar'
-import { daysFromToday } from '../../lib/helpers'
+import { daysFromToday, todayISO } from '../../lib/helpers'
 import { TaskSheet, completeTask } from './Quick'
 import { when } from './Hoy'
 
@@ -48,11 +48,10 @@ export default function Pizarra() {
     <div>
       <div className="sect-title">
         <h2><Ic name="bell" /> Pizarra</h2>
-        <button className="btn sm" onClick={() => openModal(<TaskSheet shares={shares} />)}><Ic name="plus" /> Nueva</button>
       </div>
       {list.length === 0 && (
         <div className="card">
-          <p className="muted" style={{ marginTop: 0 }}>Cosas de la casa por hacer y fechas del año que no hay que olvidar. Ideas para partir:</p>
+          <p className="muted" style={{ marginTop: 0 }}>Cosas de la casa por hacer y fechas del año que no hay que olvidar. Agrega con el botón + o parte con una idea:</p>
           <div className="chips wrapchips">
             {IDEAS.map((i) => <button key={i.title} className="chip" onClick={() => openModal(<TaskSheet t={i} shares={shares} />)}>{i.title}</button>)}
           </div>
@@ -65,11 +64,13 @@ export default function Pizarra() {
             <div className="todo" key={t.id}>
               <button className="grow txtbtn" onClick={() => openModal(<TaskSheet t={t} shares={shares} />)}>
                 <div className="t ellipsis">{t.title}</div>
-                <div className={'d' + (g === 'Atrasadas' ? ' late' : '')}>
+                <div className="d">
                   {[t.due_on ? when(t.due_on) : null, t.repeat !== 'none' ? REPEAT_LABEL[t.repeat] : null, who(t.assignee_member_id)].filter(Boolean).join(' · ')}
                 </div>
               </button>
-              <button className="act" onClick={() => done(t)}><Ic name="check" /> Hecho</button>
+              {t.last_done_on === todayISO()
+                ? <span className="act done"><Ic name="check" /> Hecho hoy</span>
+                : <button className="act" onClick={() => done(t)}><Ic name="check" /> Hecho</button>}
             </div>
           ))}
         </section>

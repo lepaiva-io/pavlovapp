@@ -10,14 +10,18 @@ export function PawLogo() {
   )
 }
 
-// Logo de TYBO: dos personas bajo un mismo techo (la huella queda para Aurora)
+// Logo de TYBO: dos personas bajo un techo de aurora boreal (la huella queda para Aurora)
 export function TyboLogo() {
   return (
     <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="#4A1D5C" />
-      <path d="M12 30 Q32 10 52 30" stroke="#FF9F68" strokeWidth="5" strokeLinecap="round" fill="none" />
+      <defs>
+        <linearGradient id="tyboSky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0B2C40" /><stop offset="1" stopColor="#071A2C" /></linearGradient>
+        <linearGradient id="tyboAur" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#2EE59D" /><stop offset=".55" stopColor="#17C3B2" /><stop offset="1" stopColor="#3A86FF" /></linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="16" fill="url(#tyboSky)" />
+      <path d="M12 30 Q32 10 52 30" stroke="url(#tyboAur)" strokeWidth="5.5" strokeLinecap="round" fill="none" />
       <circle cx="26" cy="40" r="9" fill="#FFFFFF" />
-      <circle cx="38" cy="40" r="9" fill="#FF9F68" fillOpacity=".9" />
+      <circle cx="38" cy="40" r="9" fill="#2EE59D" fillOpacity=".92" />
     </svg>
   )
 }

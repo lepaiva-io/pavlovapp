@@ -13,7 +13,7 @@ export interface Commitment {
   notes: string | null; active: boolean; sort: number; parts: string[] | null
 }
 export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null; confirmed: boolean }
-export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null; created_by: string | null; created_at: string }
+export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null; created_by: string | null; created_at: string; receipt_path?: string | null }
 export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
 export interface Task {
   id: string; family_id: string; title: string; notes: string | null; assignee_member_id: string | null;
@@ -49,7 +49,7 @@ export const DOC_CATEGORIES = ['Identidad', 'Vivienda', 'Auto', 'Seguros y salud
 
 // Colores por categoría (distinguibles también por luminosidad)
 export const CAT_COLOR: Record<string, string> = {
-  'Vivienda': '#4A1D5C', 'Servicios': '#8E4AA8', 'Tarjeta familiar': '#D9A8EA',
+  'Vivienda': '#0B4F6C', 'Servicios': '#3A86FF', 'Tarjeta familiar': '#8FB8FF',
   'Alimentación': '#E07A2E', 'Mascota': '#FF8484', 'Transporte': '#946200',
   'Salud': '#4DCCBD', 'Educación': '#8A6BB8', 'Otros': '#9AA0A6',
 }
