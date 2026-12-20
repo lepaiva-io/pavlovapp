@@ -10,6 +10,18 @@ export function PawLogo() {
   )
 }
 
+// Logo de TYBO: dos personas bajo un mismo techo (la huella queda para Aurora)
+export function TyboLogo() {
+  return (
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect width="64" height="64" rx="16" fill="#4A1D5C" />
+      <path d="M12 30 Q32 10 52 30" stroke="#FF9F68" strokeWidth="5" strokeLinecap="round" fill="none" />
+      <circle cx="26" cy="40" r="9" fill="#FFFFFF" />
+      <circle cx="38" cy="40" r="9" fill="#FF9F68" fillOpacity=".9" />
+    </svg>
+  )
+}
+
 export function Spinner() {
   return <div className="spin" />
 }

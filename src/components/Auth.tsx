@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { sb } from '../lib/supabase'
-import { PawLogo } from './ui'
+import { TyboLogo } from './ui'
 
 export default function Auth() {
   const [step, setStep] = useState<'email' | 'code'>('email')
@@ -37,7 +37,7 @@ export default function Auth() {
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="brand">
-          <div className="paw"><PawLogo /></div>
+          <div className="logo"><TyboLogo /></div>
           <h1>TYBO</h1>
         </div>
         <p className="muted">Finanzas del hogar, documentos de la familia y la ficha de las mascotas. Ingresa con tu correo y te enviamos un enlace mágico.</p>

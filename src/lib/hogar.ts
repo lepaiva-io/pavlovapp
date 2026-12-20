@@ -49,7 +49,7 @@ export const DOC_CATEGORIES = ['Identidad', 'Vivienda', 'Auto', 'Seguros y salud
 
 // Colores por categoría (distinguibles también por luminosidad)
 export const CAT_COLOR: Record<string, string> = {
-  'Vivienda': '#0E3A53', 'Servicios': '#2374AB', 'Tarjeta familiar': '#7FB2D9',
+  'Vivienda': '#4A1D5C', 'Servicios': '#8E4AA8', 'Tarjeta familiar': '#D9A8EA',
   'Alimentación': '#E07A2E', 'Mascota': '#FF8484', 'Transporte': '#946200',
   'Salud': '#4DCCBD', 'Educación': '#8A6BB8', 'Otros': '#9AA0A6',
 }
