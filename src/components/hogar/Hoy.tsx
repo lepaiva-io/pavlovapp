@@ -13,6 +13,7 @@ import { PaidSheet, TaskSheet, completeTask, toggleContribution, usePay } from '
 import { MetasCard } from './Metas'
 import { currentSub, enablePush, isIOS, pushSupported } from '../../lib/push'
 
+const SHOW_AURORA = false
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 const shortDate = (iso: string) => { const [, m, d] = iso.split('-').map(Number); return d + ' ' + MES[m - 1] }
 // "hoy", "mañana", "en 3 días", "hace 2 días"
@@ -53,7 +54,8 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
       .then(({ data }) => setTasks((data || []) as Task[]))
     sb.from('hogar_documents').select('*').eq('family_id', family.id).not('expires_on', 'is', null).order('expires_on').limit(20)
       .then(({ data }) => setDocs(((data || []) as Doc[]).filter((d) => (daysFromToday(d.expires_on) ?? 999) <= 60)))
-    sb.from('reminders').select('*').eq('done', false).not('due_date', 'is', null).lte('due_date', in7).order('due_date')
+    // recordatorios de Aurora: ocultos mientras la sección esté oculta
+    if (SHOW_AURORA) sb.from('reminders').select('*').eq('done', false).not('due_date', 'is', null).lte('due_date', in7).order('due_date')
       .then(({ data }) => setRems((data || []) as Reminder[]))
   }, [family, dataVersion])
 
