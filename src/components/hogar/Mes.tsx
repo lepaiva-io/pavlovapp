@@ -9,6 +9,7 @@ import { fmtDate, timeHM } from '../../lib/helpers'
 import { CommitmentForm, SharesForm } from './HogarForms'
 import { PaidSheet, PaySheet, SpendSheet, toggleContribution, usePay } from './Quick'
 import { useHogar } from './useHogar'
+import { CierreCard, okToWrite } from './Cierre'
 
 type View = 'pagos' | 'gastos' | 'aportes'
 // Rojo = falta pagar, verde = pagado
@@ -46,6 +47,7 @@ function Pagos({ period }: { period: string }) {
 
   return (
     <div>
+      <CierreCard period={period} h={h} />
       <div className="card">
         <div className="spread"><span className="muted">{nPaid} de {active.length} pagados</span><span className="muted">Falta ≈ {clp(pendingTotal)}</span></div>
         <div className="big">{clp(paidTotal)}</div>
@@ -145,6 +147,7 @@ function Aportes({ period }: { period: string }) {
   const left = inReal - outKnown
 
   const toggle = async (memberId: string, amount: number) => {
+    if (!(await okToWrite(family!.id, period))) return
     const linked = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === memberId && c.paid_with_contribution)
     const err = await toggleContribution(family!.id, period, memberId, amount, done.get(memberId)?.id ?? null, linked)
     if (err) toast(err)

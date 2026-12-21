@@ -424,3 +424,17 @@ nav.tabs button{min-height:50px}
 .linkbtn{background:none;border:0;color:var(--brand-ink);font-family:inherit;font-weight:700;font-size:14px;padding:10px 0;min-height:44px}
 .receipt-prev{display:flex;align-items:center;gap:10px;margin-top:6px}
 .receipt-prev img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+
+/* Cierre de mes */
+.monthlbl{display:flex;flex-direction:column;align-items:center;gap:3px}
+.pill.monthstate{font-size:11px;min-height:0;padding:2px 9px;font-weight:600}
+.card.cierre{display:flex;align-items:center;gap:10px}
+.card.cierre.ok{background:var(--done-bg);color:var(--done-fg)}
+.card.cierre.ok .muted{color:inherit;opacity:.8}
+.card.cierre.due{border-left:4px solid var(--gold)}
+.card.cierre.late{border-left:4px solid var(--rose)}
+.card.cierre .btn{white-space:nowrap}
+.monthhint{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font:inherit;font-size:13px;line-height:1.35;
+  background:var(--warn-bg);color:var(--ink);border:0;border-radius:14px;padding:12px 14px;margin:0 0 12px;cursor:pointer}
+.monthhint.late{background:var(--rose-bg)}
+.monthhint .ic-svg{flex:none;margin-top:2px}

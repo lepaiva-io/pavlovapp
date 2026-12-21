@@ -6,12 +6,13 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { ModalShell, Gap } from '../ui'
 import { Ic } from '../../lib/icons'
-import { REPEAT_LABEL, clp, nextDue, periodLabel, periodOf, suggestedAmount } from '../../lib/hogar'
+import { REPEAT_LABEL, clp, monthName, nextDue, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
 import { useHogar } from './useHogar'
 import { CommitmentForm } from './HogarForms'
 import { GoalForm } from './Metas'
+import { okToWrite, openPrevPeriod } from './Cierre'
 import type { Commitment, Payment, Repeat, Share, Task } from '../../lib/hogar'
-import { fmtDate, todayISO } from '../../lib/helpers'
+import { daysFromToday, fmtDate, todayISO } from '../../lib/helpers'
 
 const toInt = (s: string) => Number(String(s).replace(/[^\d]/g, '') || 0)
 
@@ -37,8 +38,10 @@ export async function savePayment(familyId: string, c: Commitment, period: strin
 }
 
 // Pide solo el monto (o el desglose si el compromiso lo tiene). Se abre cuando no hay monto sugerido.
-export function PaySheet({ c, period, suggested, shares }: { c: Commitment; period: string; suggested: number | null; shares?: Share[] }) {
+// choices: si el mes anterior sigue abierto y esta cuenta no se pagó ahí, se pregunta de qué mes es el pago
+export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitment; period: string; suggested: number | null; shares?: Share[]; choices?: string[] }) {
   const { family, closeModal, openModal, bumpData, toast } = useApp()
+  const [per, setPer] = useState<string | null>(choices?.length ? null : period)
   const parts = c.parts?.length ? c.parts : null
   const [amount, setAmount] = useState(suggested ? String(suggested) : '')
   const [vals, setVals] = useState<Record<string, string>>({})
@@ -47,14 +50,24 @@ export function PaySheet({ c, period, suggested, shares }: { c: Commitment; peri
     e.preventDefault()
     const total = parts && partSum ? partSum : toInt(amount)
     if (!total) { toast('Anota el monto'); return }
+    if (!per) { toast('Elige de qué mes es el pago'); return }
+    if (!(await okToWrite(family!.id, per))) return
     const bd = parts && partSum ? Object.fromEntries(Object.entries(vals).filter(([, v]) => toInt(v)).map(([k, v]) => [k, toInt(v)])) : null
-    const { error } = await savePayment(family!.id, c, period, total, bd)
+    const { error } = await savePayment(family!.id, c, per, total, bd)
     if (error) { toast('Error: ' + error.message); return }
-    closeModal(); bumpData(); toast(c.name + ' pagado')
+    closeModal(); bumpData(); toast(c.name + ' pagado · ' + monthName(per))
   }
   return (
     <ModalShell title={c.name} onClose={closeModal}>
-      <p className="muted" style={{ marginTop: 0 }}>{periodLabel(period)} · se confirma después con la cartola</p>
+      {choices?.length ? (
+        <>
+          <label style={{ marginTop: 0 }}>¿De qué mes es este pago?</label>
+          <div className="chips wrapchips">
+            {choices.map((p) => <button type="button" key={p} className={'chip' + (per === p ? ' on' : '')} onClick={() => setPer(p)}>{periodLabel(p)}</button>)}
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Va al mes que cubre, no al día en que se pagó. {periodLabel(choices[0])} aún no está cerrado y esta cuenta no tiene pago ahí.</p>
+        </>
+      ) : <p className="muted" style={{ marginTop: 0 }}>{periodLabel(period)} · se confirma después con la cartola</p>}
       <form onSubmit={submit}>
         {parts ? (
           <>
@@ -90,7 +103,20 @@ export function usePay() {
   const { family, openModal, bumpData, toast } = useApp()
   // Un toque solo si el monto es fijo; si varía, se pide el monto (con el último como sugerencia)
   return async (c: Commitment, period: string, suggested: number | null, shares?: Share[]) => {
+    // Pago en el mes actual con el mes anterior abierto y esta cuenta sin pagar ahí: preguntar de qué mes es
+    if (period === periodOf()) {
+      const before = shiftPeriod(period, -1)
+      const { data } = await sb.from('hogar_payments').select('amount,paid_on').eq('commitment_id', c.id).eq('period', before).limit(1)
+      const last = (data || [])[0] as { amount: number; paid_on: string } | undefined
+      const prev = await openPrevPeriod(family!.id)
+      if (prev && !last) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} choices={[prev, period]} />); return }
+      // ¿Doble registro? El mes anterior ya tiene un pago igual hecho hace pocos días (p. ej. gastos comunes)
+      if (last && suggested != null && last.amount === suggested && (daysFromToday(last.paid_on) ?? -99) >= -20
+        && !confirm(periodLabel(before) + ' ya tiene un pago de ' + c.name + ' por ' + clp(last.amount) + ' hecho el ' + fmtDate(last.paid_on)
+          + '.\n\n¿Este es otro pago, de ' + monthName(period) + '?')) return
+    }
     if (suggested == null || c.amount == null || c.parts?.length) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} />); return }
+    if (!(await okToWrite(family!.id, period))) return
     const { error } = await savePayment(family!.id, c, period, suggested)
     if (error) { toast('Error: ' + error.message); return }
     bumpData(); toast(c.name + ' pagado · ' + clp(suggested))
@@ -99,22 +125,24 @@ export function usePay() {
 
 // Detalle de un pago ya marcado: corregir el monto o desmarcar
 export function PaidSheet({ c, p }: { c: Commitment; p: Payment }) {
-  const { closeModal, bumpData, toast } = useApp()
+  const { family, closeModal, bumpData, toast } = useApp()
   const [amount, setAmount] = useState(String(p.amount))
   const save = async (e: FormEvent) => {
     e.preventDefault()
+    if (!(await okToWrite(family!.id, p.period))) return
     const { error } = await sb.from('hogar_payments').update({ amount: toInt(amount) }).eq('id', p.id)
     if (error) { toast('Error: ' + error.message); return }
     closeModal(); bumpData(); toast('Guardado')
   }
   const unmark = async () => {
+    if (!(await okToWrite(family!.id, p.period))) return
     await sb.from('hogar_payments').delete().eq('id', p.id)
     closeModal(); bumpData(); toast('Desmarcado')
   }
   return (
     <ModalShell title={c.name} onClose={closeModal}>
       <p className="muted" style={{ marginTop: 0 }}>
-        Pagado el {fmtDate(p.paid_on)} · {p.confirmed ? 'conciliado con la cartola' : 'por conciliar con la cartola'}
+        {periodLabel(p.period)} · pagado el {fmtDate(p.paid_on)} · {p.confirmed ? 'conciliado con la cartola' : 'por conciliar con la cartola'}
         {p.breakdown ? ' · ' + Object.entries(p.breakdown).map(([k, v]) => k + ' ' + clp(v)).join(' · ') : ''}
       </p>
       <form onSubmit={save}>

@@ -5,6 +5,7 @@ import Hoy from './Hoy'
 import Mes from './Mes'
 import Pizarra from './Pizarra'
 import Docs from './Docs'
+import { MonthBadge } from './Cierre'
 
 // 'mascota' lo dibuja Shell (sección Aurora). Cartolas (Movimientos) queda oculto hasta la fase 3.
 export type HogarTab = 'hoy' | 'mes' | 'pizarra' | 'docs' | 'mascota'
@@ -28,13 +29,13 @@ export default function Hogar({ tab, setTab }: { tab: HogarTab; setTab: (t: Hoga
             onClick={() => setPeriod(shiftPeriod(period, -1))}>
             <Ic name="chevron" style={{ transform: 'rotate(90deg)' }} />
           </button>
-          <b>{periodLabel(period)}</b>
+          <div className="monthlbl"><b>{periodLabel(period)}</b><MonthBadge period={period} /></div>
           <button className="iconbtn dark" aria-label="Mes siguiente" onClick={() => setPeriod(shiftPeriod(period, 1))}>
             <Ic name="chevron" style={{ transform: 'rotate(-90deg)' }} />
           </button>
         </div>
       )}
-      {tab === 'hoy' && <Hoy goMes={() => setTab('mes')} />}
+      {tab === 'hoy' && <Hoy goMes={(p?: string) => { if (p) setPeriod(p); else setPeriod(periodOf()); setTab('mes') }} />}
       {tab === 'mes' && <Mes period={period} />}
       {tab === 'pizarra' && <Pizarra />}
       {tab === 'docs' && <Docs />}

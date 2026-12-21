@@ -65,8 +65,8 @@ export const clpShort = (n: number): string =>
 // Primer día del mes local, YYYY-MM-01
 export const periodOf = (d = new Date()): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
-// Primer mes con registros en TYBO: no se navega hacia atrás de aquí
-export const MIN_PERIOD = '2026-12-01'
+// Primer mes con registros en TYBO (el historial parte en noviembre 2026): no se navega hacia atrás de aquí
+export const MIN_PERIOD = '2026-11-01'
 export const shiftPeriod = (p: string, months: number): string => {
   const [y, m] = p.split('-').map(Number)
   return periodOf(new Date(y, m - 1 + months, 1))
@@ -76,6 +76,24 @@ export const periodLabel = (p: string): string => {
   const [y, m] = p.split('-').map(Number)
   return `${MESES[m - 1]} ${y}`
 }
+
+// ---------- Cierre de mes ----------
+// Regla: cada pago va al mes que cubre; el mes se cierra el día 10 del mes siguiente (plazo).
+// El cierre real lo marca una persona con el botón "Cerrar mes" (tabla hogar_period_closes).
+export const CLOSE_DAY = 10
+export interface PeriodClose { family_id: string; period: string; closed_at: string; closed_by: string | null }
+export type MonthState = 'futuro' | 'en_curso' | 'por_cerrar' | 'cierre_atrasado' | 'cerrado'
+// Plazo de cierre de un mes: día 10 del mes siguiente (YYYY-MM-DD)
+export const closeDeadline = (period: string): string => shiftPeriod(period, 1).slice(0, 8) + String(CLOSE_DAY).padStart(2, '0')
+export function monthState(period: string, closed: boolean, now = new Date()): MonthState {
+  if (closed) return 'cerrado'
+  const cur = periodOf(now)
+  if (period > cur) return 'futuro'
+  if (period === cur) return 'en_curso'
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return today <= closeDeadline(period) ? 'por_cerrar' : 'cierre_atrasado'
+}
+export const monthName = (p: string): string => periodLabel(p).split(' ')[0].toLowerCase()
 
 // Día de pago por defecto cuando el compromiso no tiene uno propio
 export const DEFAULT_DUE_DAY = 10
