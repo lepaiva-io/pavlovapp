@@ -65,7 +65,7 @@ export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitm
           <div className="chips wrapchips">
             {choices.map((p) => <button type="button" key={p} className={'chip' + (per === p ? ' on' : '')} onClick={() => setPer(p)}>{periodLabel(p)}</button>)}
           </div>
-          <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Va al mes que cubre, no al día en que se pagó. {periodLabel(choices[0])} aún no está cerrado y esta cuenta no tiene pago ahí.</p>
+          <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Va al mes que cubre (en luz, agua, internet y autopistas: el mes de la boleta), no al día en que se pagó. {periodLabel(choices[0])} aún no está cerrado y esta cuenta no tiene pago ahí.</p>
         </>
       ) : <p className="muted" style={{ marginTop: 0 }}>{periodLabel(period)} · se confirma después con la cartola</p>}
       <form onSubmit={submit}>
