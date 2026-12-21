@@ -11,6 +11,7 @@ import { daysFromToday, fmtDate, longDate, todayISO } from '../../lib/helpers'
 import { useHogar } from './useHogar'
 import { PaidSheet, TaskSheet, completeTask, toggleContribution, usePay } from './Quick'
 import { MetasCard } from './Metas'
+import { PrevMonthBanner, okToWrite, usePeriodCloses } from './Cierre'
 import { currentSub, enablePush, isIOS, pushSupported } from '../../lib/push'
 
 const SHOW_AURORA = false
@@ -25,13 +26,15 @@ export const when = (iso: string): string => {
   return n > 0 ? (n <= 7 ? 'en ' + n + ' días' : shortDate(iso)) : 'hace ' + (-n) + ' días'
 }
 
-export default function Hoy({ goMes }: { goMes: () => void }) {
+export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
   const { family, openModal, dataVersion, bumpData, toast } = useApp()
   const period = periodOf()
   const h = useHogar(period)
   // Mes anterior: lo que quedó sin pagar también se muestra (desde el primer mes con registros)
   const prevPeriod = shiftPeriod(period, -1)
-  const hasPrev = prevPeriod >= MIN_PERIOD
+  // Si el mes anterior ya se cerró, lo que quedó sin pago ahí no se sigue mostrando
+  const { closes } = usePeriodCloses()
+  const hasPrev = prevPeriod >= MIN_PERIOD && !closes.has(prevPeriod)
   const hp = useHogar(hasPrev ? prevPeriod : period)
   const pay = usePay()
   const [tasks, setTasks] = useState<Task[]>([])
@@ -88,10 +91,12 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
         <div className="th-date">{longDate().replace(/^./, (x) => x.toUpperCase())}</div>
         <div className="th-name">{total === 0 ? 'Todo al día' : total === 1 ? '1 pendiente' : total + ' pendientes'}</div>
         <div className="hoy-stats">
-          <button onClick={goMes}><b>{comps.length - unpaid.length}/{comps.length}</b><span>pagos del mes</span></button>
-          <button onClick={goMes}><b>{clp(spent)}</b><span>gastos del mes</span></button>
+          <button onClick={() => goMes()}><b>{comps.length - unpaid.length}/{comps.length}</b><span>pagos del mes</span></button>
+          <button onClick={() => goMes()}><b>{clp(spent)}</b><span>gastos del mes</span></button>
         </div>
       </div>
+
+      <PrevMonthBanner onOpen={goMes} />
 
       {askPush && (
         <div className="pushhint">
@@ -174,6 +179,7 @@ export default function Hoy({ goMes }: { goMes: () => void }) {
                 <div className="d">Aporte de este mes · {clp(m.toCommon)}{linkedTo(m.member_id).length ? ' (+ ' + linkedTo(m.member_id).join(', ') + ')' : ''}</div>
               </div>
               <button className="act" disabled={busy === m.member_id} onClick={() => doPay(m.member_id, async () => {
+                if (!(await okToWrite(family!.id, period))) return
                 const linked = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === m.member_id && c.paid_with_contribution)
                 const err = await toggleContribution(family!.id, period, m.member_id, m.toCommon, null, linked)
                 if (err) toast(err); else toast('Aporte de ' + m.display_name + ' registrado')
