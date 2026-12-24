@@ -4,17 +4,19 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
-import { CAT_COLOR, clp, commitmentAmount, commitmentStatus, dueDay, expectedContributions, suggestedAmount } from '../../lib/hogar'
+import { CAT_COLOR, clp, commitmentAmount, cuentaInfo, expectedContributions, suggestedAmount } from '../../lib/hogar'
 import { fmtDate, timeHM } from '../../lib/helpers'
+import type { CuentaState } from '../../lib/hogar'
 import { CommitmentForm, SharesForm } from './HogarForms'
+import { cuentaText } from './cuentaText'
 import { PaidSheet, PaySheet, SpendSheet, toggleContribution, usePay } from './Quick'
 import { useHogar } from './useHogar'
 import { CierreCard, okToWrite } from './Cierre'
 
 type View = 'pagos' | 'gastos' | 'aportes'
-// Rojo = falta pagar, verde = pagado
-const LABEL = { pagado: 'Pagado', pendiente: 'Pagar', atrasado: 'Pagar' }
-const CLS = { pagado: 'ok', pendiente: 'rose', atrasado: 'rose' }
+// Rojo = hay que pagar, verde = resuelto, neutro = todavía no hay nada que hacer
+const LABEL: Record<CuentaState, string> = { pagado: 'Pagado', por_pagar: 'Pagar', aun_no_llega: 'Aún no llega', sin_deuda: 'Sin deuda' }
+const CLS: Record<CuentaState, string> = { pagado: 'ok', por_pagar: 'rose', aun_no_llega: 'wait', sin_deuda: 'ok' }
 
 export default function Mes({ period }: { period: string }) {
   const [view, setView] = useState<View>('pagos')
@@ -41,35 +43,44 @@ function Pagos({ period }: { period: string }) {
   const payer = (id: string | null) => id ? (h.shares.find((s) => s.member_id === id)?.display_name || 'Un miembro') + ' directo' : 'Cuenta común'
   const comps = h.commitments.filter((c) => c.kind === 'compromiso')
   const active = comps.filter((c) => c.active)
-  const nPaid = active.filter((c) => paid.has(c.id)).length
+  const info = new Map(comps.map((c) => [c.id, cuentaInfo(c, period, paid.has(c.id), h.bills.get(c.id))]))
+  const inState = (s: CuentaState) => active.filter((c) => info.get(c.id)!.state === s)
+  const nDone = inState('pagado').length + inState('sin_deuda').length
+  const nPay = inState('por_pagar').length, nWait = inState('aun_no_llega').length, nFree = inState('sin_deuda').length
   const paidTotal = active.reduce((a, c) => a + (paid.get(c.id)?.amount ?? 0), 0)
-  const pendingTotal = active.filter((c) => !paid.has(c.id)).reduce((a, c) => a + (suggestedAmount(c, h.lastPaid) ?? 0), 0)
+  const pendingTotal = inState('por_pagar').reduce((a, c) => a + (suggestedAmount(c, h.lastPaid, h.bills.get(c.id)) ?? 0), 0)
 
   return (
     <div>
       <CierreCard period={period} h={h} />
       <div className="card">
-        <div className="spread"><span className="muted">{nPaid} de {active.length} pagados</span><span className="muted">Falta ≈ {clp(pendingTotal)}</span></div>
+        <div className="spread"><span className="muted">{nDone} de {active.length} resueltas</span><span className="muted">Por pagar ≈ {clp(pendingTotal)}</span></div>
         <div className="big">{clp(paidTotal)}</div>
-        <div className="progbar"><span style={{ width: (active.length ? nPaid / active.length * 100 : 0).toFixed(0) + '%' }} /></div>
+        <div className="progbar"><span style={{ width: (active.length ? nDone / active.length * 100 : 0).toFixed(0) + '%' }} /></div>
+        <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+          {[nPay + ' por pagar', nWait ? nWait + (nWait === 1 ? ' aún no llega' : ' aún no llegan') : '', nFree ? nFree + ' sin deuda' : ''].filter(Boolean).join(' · ')}
+        </div>
       </div>
       {comps.map((c, i) => {
         const p = paid.get(c.id)
         const head = i === 0 || comps[i - 1].category !== c.category
-        const st = commitmentStatus(c, period, !!p)
-        const sug = suggestedAmount(c, h.lastPaid)
+        const bill = h.bills.get(c.id)
+        const inf = info.get(c.id)!
+        const st = inf.state
+        const sug = suggestedAmount(c, h.lastPaid, bill)
+        const openPay = () => openModal(<PaySheet c={c} period={period} suggested={sug} shares={h.shares} bill={bill} />)
         return (
           <div key={c.id}>
             {head && <div className="grouplbl" style={{ margin: '14px 2px 6px' }}>{c.category}</div>}
             <div className={'item payrow' + (c.active ? '' : ' off')}>
               <span className="catdot" style={{ background: CAT_COLOR[c.category] || CAT_COLOR.Otros }} />
-              <button className="payinfo" onClick={() => !c.active ? openModal(<CommitmentForm c={c} shares={h.shares} />) : p ? openModal(<PaidSheet c={c} p={p} />) : openModal(<PaySheet c={c} period={period} suggested={sug} shares={h.shares} />)}>
+              <button className="payinfo" onClick={() => !c.active ? openModal(<CommitmentForm c={c} shares={h.shares} />) : p ? openModal(<PaidSheet c={c} p={p} />) : openPay()}>
                 <span className="t">{c.name}</span>
-                <span className="d">{payer(c.payer_member_id)} · día {dueDay(c)}{c.due_day ? '' : ' (por defecto)'}{c.active ? '' : ' · inactivo'}{p && !p.confirmed ? ' · por conciliar' : ''}</span>
+                <span className="d">{payer(c.payer_member_id)}{c.active ? p ? '' : ' · ' + cuentaText(inf) : ' · inactivo'}{p && !p.confirmed ? ' · por conciliar' : ''}</span>
               </button>
               <div className="payright">
-                {p ? <b>{clp(p.amount)}</b> : sug != null ? <span className="muted">≈ {clp(sug)}</span> : <span className="muted">Por definir</span>}
-                {c.active && <button className={'pill ' + CLS[st]} onClick={() => p ? openModal(<PaidSheet c={c} p={p} />) : pay(c, period, sug, h.shares)}>{LABEL[st]}</button>}
+                {p ? <b>{clp(p.amount)}</b> : st === 'sin_deuda' ? <span className="muted">{clp(0)}</span> : bill?.amount != null ? <b>{clp(bill.amount)}</b> : sug != null ? <span className="muted">≈ {clp(sug)}</span> : <span className="muted">Por definir</span>}
+                {c.active && <button className={'pill ' + CLS[st]} onClick={() => p ? openModal(<PaidSheet c={c} p={p} />) : st === 'por_pagar' ? pay(c, period, sug, h.shares, bill) : openPay()}>{LABEL[st]}</button>}
               </div>
             </div>
           </div>
@@ -138,9 +149,9 @@ function Aportes({ period }: { period: string }) {
   const h = useHogar(period)
   if (h.loading) return <Spinner />
   const active = h.commitments.filter((c) => c.active)
-  const exp = expectedContributions(h.commitments, h.shares, h.payments)
+  const exp = expectedContributions(h.commitments, h.shares, h.payments, h.bills)
   const commonC = active.filter((c) => c.kind === 'compromiso' && !c.payer_member_id)
-  const outKnown = commonC.reduce((a, c) => a + (commitmentAmount(c, h.payments) ?? suggestedAmount(c, h.lastPaid) ?? 0), 0)
+  const outKnown = commonC.reduce((a, c) => a + (commitmentAmount(c, h.payments, h.bills) ?? suggestedAmount(c, h.lastPaid) ?? 0), 0)
   const spent = h.spends.reduce((a, s) => a + s.amount, 0)
   const done = new Map(h.contributions.map((k) => [k.member_id, k]))
   const inReal = h.contributions.reduce((a, k) => a + k.amount, 0)

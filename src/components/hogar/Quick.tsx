@@ -6,12 +6,13 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { ModalShell, Gap } from '../ui'
 import { Ic } from '../../lib/icons'
-import { REPEAT_LABEL, clp, monthName, nextDue, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
+import { REPEAT_LABEL, clp, cuentaInfo, dueDate, monthName, nextDue, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
 import { useHogar } from './useHogar'
 import { CommitmentForm } from './HogarForms'
 import { GoalForm } from './Metas'
 import { okToWrite, openPrevPeriod } from './Cierre'
-import type { Commitment, Payment, Repeat, Share, Task } from '../../lib/hogar'
+import { cuentaText } from './cuentaText'
+import type { Bill, Commitment, Payment, Repeat, Share, Task } from '../../lib/hogar'
 import { daysFromToday, fmtDate, todayISO } from '../../lib/helpers'
 
 const toInt = (s: string) => Number(String(s).replace(/[^\d]/g, '') || 0)
@@ -37,9 +38,69 @@ export async function savePayment(familyId: string, c: Commitment, period: strin
   }, { onConflict: 'commitment_id,period' })
 }
 
+// Anota lo que se sabe de la boleta de un mes: llegó (monto y vencimiento) o no hay deuda
+async function saveBill(familyId: string, c: Commitment, period: string, b: Pick<Bill, 'status' | 'amount' | 'due_on'>) {
+  return sb.from('hogar_bills').upsert({ family_id: familyId, commitment_id: c.id, period, ...b }, { onConflict: 'commitment_id,period' })
+}
+
+// Llegó la boleta y aún no se paga: queda "por pagar" con su monto y vencimiento reales
+function BillSheet({ c, period, bill }: { c: Commitment; period: string; bill?: Bill }) {
+  const { family, closeModal, bumpData, toast } = useApp()
+  const [amount, setAmount] = useState(bill?.amount != null ? String(bill.amount) : '')
+  const [due, setDue] = useState(bill?.due_on ?? dueDate(c, period))
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!toInt(amount)) { toast('Anota el monto'); return }
+    if (!(await okToWrite(family!.id, period))) return
+    const { error } = await saveBill(family!.id, c, period, { status: 'por_pagar', amount: toInt(amount), due_on: due || null })
+    if (error) { toast('Error: ' + error.message); return }
+    closeModal(); bumpData(); toast(c.name + ' por pagar · ' + clp(toInt(amount)))
+  }
+  return (
+    <ModalShell title={c.name} onClose={closeModal}>
+      <p className="muted" style={{ marginTop: 0 }}>Boleta de {periodLabel(period).toLowerCase()}</p>
+      <form onSubmit={submit}>
+        <AmountInput value={amount} onChange={setAmount} label="¿Cuánto hay que pagar?" />
+        <label>¿Cuándo vence?</label>
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        <Gap h={12} />
+        <button className="btn block big-btn">Dejar por pagar</button>
+      </form>
+    </ModalShell>
+  )
+}
+
+// Botones para decir en qué está una cuenta que no se ha pagado
+function BillActions({ c, period, bill }: { c: Commitment; period: string; bill?: Bill }) {
+  const { family, closeModal, openModal, bumpData, toast } = useApp()
+  const free = async () => {
+    if (!(await okToWrite(family!.id, period))) return
+    const { error } = await saveBill(family!.id, c, period, { status: 'sin_deuda', amount: null, due_on: null })
+    if (error) { toast('Error: ' + error.message); return }
+    closeModal(); bumpData(); toast(c.name + ' sin deuda · ' + monthName(period))
+  }
+  const clear = async () => {
+    if (!(await okToWrite(family!.id, period))) return
+    const { error } = await sb.from('hogar_bills').delete().eq('id', bill!.id)
+    if (error) { toast('Error: ' + error.message); return }
+    closeModal(); bumpData(); toast('Borrado')
+  }
+  return (
+    <div className="billacts">
+      <div className="muted">¿Todavía no se paga?</div>
+      <div className="row2">
+        <button type="button" className="btn sec" onClick={() => openModal(<BillSheet c={c} period={period} bill={bill} />)}>{bill?.status === 'por_pagar' ? 'Editar boleta' : 'Llegó la boleta'}</button>
+        {bill?.status !== 'sin_deuda' && <button type="button" className="btn sec" onClick={free}>Sin deuda este mes</button>}
+        {bill?.status === 'sin_deuda' && <button type="button" className="btn sec" onClick={clear}>Quitar “sin deuda”</button>}
+      </div>
+      {bill?.status === 'por_pagar' && <button type="button" className="linkbtn" onClick={clear}>Borrar la boleta anotada</button>}
+    </div>
+  )
+}
+
 // Pide solo el monto (o el desglose si el compromiso lo tiene). Se abre cuando no hay monto sugerido.
 // choices: si el mes anterior sigue abierto y esta cuenta no se pagó ahí, se pregunta de qué mes es el pago
-export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitment; period: string; suggested: number | null; shares?: Share[]; choices?: string[] }) {
+export function PaySheet({ c, period, suggested, shares, choices, bill }: { c: Commitment; period: string; suggested: number | null; shares?: Share[]; choices?: string[]; bill?: Bill }) {
   const { family, closeModal, openModal, bumpData, toast } = useApp()
   const [per, setPer] = useState<string | null>(choices?.length ? null : period)
   const parts = c.parts?.length ? c.parts : null
@@ -67,7 +128,7 @@ export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitm
           </div>
           <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Va al mes que cubre (en luz, agua, internet y autopistas: el mes de la boleta), no al día en que se pagó. {periodLabel(choices[0])} aún no está cerrado y esta cuenta no tiene pago ahí.</p>
         </>
-      ) : <p className="muted" style={{ marginTop: 0 }}>{periodLabel(period)} · se confirma después con la cartola</p>}
+      ) : <p className="muted" style={{ marginTop: 0 }}>{periodLabel(period)} · {cuentaText(cuentaInfo(c, period, false, bill))}</p>}
       <form onSubmit={submit}>
         {parts ? (
           <>
@@ -85,6 +146,7 @@ export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitm
         <Gap h={12} />
         <button className="btn block big-btn"><Ic name="check" /> Marcar pagado</button>
       </form>
+      {!choices?.length && <BillActions c={c} period={period} bill={bill} />}
       <div className="spread" style={{ marginTop: 6 }}>
         <button type="button" className="linkbtn" onClick={() => openModal(<CommitmentForm c={c} shares={shares || []} />)}>Editar esta cuenta</button>
         <button type="button" className="linkbtn" style={{ color: 'var(--muted)' }} onClick={async () => {
@@ -102,20 +164,24 @@ export function PaySheet({ c, period, suggested, shares, choices }: { c: Commitm
 export function usePay() {
   const { family, openModal, bumpData, toast } = useApp()
   // Un toque solo si el monto es fijo; si varía, se pide el monto (con el último como sugerencia)
-  return async (c: Commitment, period: string, suggested: number | null, shares?: Share[]) => {
+  return async (c: Commitment, period: string, suggested: number | null, shares?: Share[], bill?: Bill) => {
     // Pago en el mes actual con el mes anterior abierto y esta cuenta sin pagar ahí: preguntar de qué mes es
     if (period === periodOf()) {
       const before = shiftPeriod(period, -1)
       const { data } = await sb.from('hogar_payments').select('amount,paid_on').eq('commitment_id', c.id).eq('period', before).limit(1)
       const last = (data || [])[0] as { amount: number; paid_on: string } | undefined
       const prev = await openPrevPeriod(family!.id)
-      if (prev && !last) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} choices={[prev, period]} />); return }
+      // Si el mes anterior quedó "sin deuda", no hay duda de qué mes es
+      const free = prev && !last
+        ? ((await sb.from('hogar_bills').select('id').eq('commitment_id', c.id).eq('period', prev).eq('status', 'sin_deuda').limit(1)).data || []).length > 0
+        : false
+      if (prev && !last && !free) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} choices={[prev, period]} />); return }
       // ¿Doble registro? El mes anterior ya tiene un pago igual hecho hace pocos días (p. ej. gastos comunes)
       if (last && suggested != null && last.amount === suggested && (daysFromToday(last.paid_on) ?? -99) >= -20
         && !confirm(periodLabel(before) + ' ya tiene un pago de ' + c.name + ' por ' + clp(last.amount) + ' hecho el ' + fmtDate(last.paid_on)
           + '.\n\n¿Este es otro pago, de ' + monthName(period) + '?')) return
     }
-    if (suggested == null || c.amount == null || c.parts?.length) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} />); return }
+    if (suggested == null || (c.amount == null && bill?.amount == null) || c.parts?.length) { openModal(<PaySheet c={c} period={period} suggested={suggested} shares={shares} bill={bill} />); return }
     if (!(await okToWrite(family!.id, period))) return
     const { error } = await savePayment(family!.id, c, period, suggested)
     if (error) { toast('Error: ' + error.message); return }
@@ -339,15 +405,17 @@ function FabSheet() {
       onTarea={() => openModal(<TaskSheet shares={h.shares} />)} />
   )
   const paid = new Set(h.payments.map((p) => p.commitment_id))
-  const unpaid = h.commitments.filter((c) => c.kind === 'compromiso' && c.active && !paid.has(c.id) && !c.paid_with_contribution)
+  const unpaid = h.commitments.filter((c) => c.kind === 'compromiso' && c.active && !paid.has(c.id) && !c.paid_with_contribution && h.bills.get(c.id)?.status !== 'sin_deuda')
   return (
     <ModalShell title="¿Qué se pagó?" onClose={closeModal}>
       {unpaid.length === 0 ? <div className="empty">Todo pagado este mes.</div> : unpaid.map((c) => {
-        const sug = suggestedAmount(c, h.lastPaid)
+        const bill = h.bills.get(c.id)
+        const sug = suggestedAmount(c, h.lastPaid, bill)
+        const oneTap = sug != null && (c.amount != null || bill?.amount != null) && !c.parts?.length
         return (
           <div className="todo" key={c.id}>
-            <div className="grow"><div className="t ellipsis">{c.name}</div><div className="d">{sug != null ? '≈ ' + clp(sug) : 'Monto por anotar'}</div></div>
-            <button className="act" onClick={async () => { if (sug != null && c.amount != null && !c.parts?.length) closeModal(); await pay(c, period, sug, h.shares) }}><Ic name="check" /> Pagado</button>
+            <div className="grow"><div className="t ellipsis">{c.name}</div><div className="d">{sug != null ? (bill?.amount != null ? '' : '≈ ') + clp(sug) : 'Monto por anotar'}</div></div>
+            <button className="act" onClick={async () => { if (oneTap) closeModal(); await pay(c, period, sug, h.shares, bill) }}><Ic name="check" /> Pagado</button>
           </div>
         )
       })}

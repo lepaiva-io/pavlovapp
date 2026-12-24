@@ -10,7 +10,9 @@ export interface Commitment {
   // compromiso: monto estimado (null = por definir). presupuesto: tope mensual (null = sin tope)
   amount: number | null; kind: CommitmentKind; paid_with_contribution: boolean;
   payer_member_id: string | null; payment_method: string | null; due_day: number | null;
-  notes: string | null; active: boolean; sort: number; parts: string[] | null
+  notes: string | null; active: boolean; sort: number; parts: string[] | null; created_at: string;
+  // cuándo suele llegar la boleta, y si llega o vence en el mes siguiente al que cubre
+  bill_day: number | null; bill_next_month: boolean; due_next_month: boolean
 }
 export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null; confirmed: boolean }
 export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null; created_by: string | null; created_at: string; receipt_path?: string | null }
@@ -97,30 +99,64 @@ export const monthName = (p: string): string => periodLabel(p).split(' ')[0].toL
 
 // Día de pago por defecto cuando el compromiso no tiene uno propio
 export const DEFAULT_DUE_DAY = 10
-export const dueDay = (c: Commitment): number => c.due_day ?? DEFAULT_DUE_DAY
-// Fecha de vencimiento de un compromiso en un período (YYYY-MM-DD), ajustada a meses cortos
+// Si se sabe cuándo llega la boleta pero no cuándo vence, se estima este plazo
+export const DEFAULT_BILL_TERM = 10
+const isoOf = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// Un día dentro del período (o del mes siguiente), ajustado a meses cortos
+function dayIn(period: string, day: number, next: boolean): string {
+  const [y, m] = (next ? shiftPeriod(period, 1) : period).split('-').map(Number)
+  return isoOf(new Date(y, m - 1, Math.min(day, new Date(y, m, 0).getDate())))
+}
+// Cuándo suele llegar la boleta de un período (null = no hay boleta que esperar: dividendo, crédito)
+export const billDate = (c: Commitment, period: string): string | null =>
+  c.bill_day == null ? null : dayIn(period, c.bill_day, c.bill_next_month)
+// Fecha de vencimiento de un compromiso en un período (YYYY-MM-DD)
 export function dueDate(c: Commitment, period: string): string {
-  const [y, m] = period.split('-').map(Number)
-  const last = new Date(y, m, 0).getDate()
-  return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(dueDay(c), last)).padStart(2, '0')}`
+  const arrives = billDate(c, period)
+  if (c.due_day == null && arrives) {
+    const [y, m, d] = arrives.split('-').map(Number)
+    return isoOf(new Date(y, m - 1, d + DEFAULT_BILL_TERM))
+  }
+  return dayIn(period, c.due_day ?? DEFAULT_DUE_DAY, c.due_next_month)
 }
 
-// Estado de un compromiso en el período: pagado, atrasado (pasó el día de pago) o pendiente
-export function commitmentStatus(c: Commitment, period: string, paid: boolean): 'pagado' | 'atrasado' | 'pendiente' {
-  if (paid) return 'pagado'
-  const now = new Date()
-  const cur = periodOf(now)
-  if (period < cur) return 'atrasado'
-  if (period === cur && now.getDate() > dueDay(c)) return 'atrasado'
-  return 'pendiente'
+// ---------- Estado de una cuenta en el mes ----------
+// Lo anotado de la boleta de un mes. Sin registro, el estado se estima por las fechas habituales.
+export interface Bill { id: string; commitment_id: string; period: string; status: 'por_pagar' | 'sin_deuda'; amount: number | null; due_on: string | null }
+export type CuentaState = 'pagado' | 'por_pagar' | 'aun_no_llega' | 'sin_deuda'
+export interface CuentaInfo {
+  state: CuentaState; due: string
+  arrives: string | null // fecha habitual de la boleta
+  // la boleta ya debería haber llegado, pero nadie la ha anotado: no se afirma que haya deuda
+  unseen: boolean
+  dueKnown: boolean // el vencimiento viene de la boleta o de la ficha, no de una estimación
+}
+export function cuentaInfo(c: Commitment, period: string, paid: boolean, bill?: Bill, now = new Date()): CuentaInfo {
+  const arrives = billDate(c, period)
+  const base = {
+    due: bill?.due_on ?? dueDate(c, period), arrives, unseen: false,
+    dueKnown: !!bill?.due_on || c.due_day != null || arrives == null,
+  }
+  if (paid) return { ...base, state: 'pagado' }
+  if (bill) return { ...base, state: bill.status }
+  // Sin boleta que esperar, se debe desde que empieza el mes en que vence
+  const from = arrives ?? base.due.slice(0, 8) + '01'
+  if (isoOf(now) < from) return { ...base, state: 'aun_no_llega' }
+  return { ...base, state: 'por_pagar', unseen: arrives != null }
 }
 
-// Monto sugerido para marcar pagado en un toque: el estimado o, si es variable, lo pagado la última vez
-export const suggestedAmount = (c: Commitment, last: Map<string, number>): number | null => c.amount ?? last.get(c.id) ?? null
+// Monto sugerido para marcar pagado: el de la boleta, el estimado o, si es variable, lo pagado la última vez
+export const suggestedAmount = (c: Commitment, last: Map<string, number>, bill?: Bill): number | null =>
+  bill?.amount ?? c.amount ?? last.get(c.id) ?? null
 
-// Monto de un compromiso en el mes: lo pagado si ya se pagó; si no, el estimado (o null = por definir)
-export const commitmentAmount = (c: Commitment, payments: Payment[]): number | null =>
-  payments.find((p) => p.commitment_id === c.id)?.amount ?? c.amount
+// Monto de un compromiso en el mes: lo pagado; si no, lo que dice la boleta; si no, el estimado (null = por definir)
+export const commitmentAmount = (c: Commitment, payments: Payment[], bills?: Map<string, Bill>): number | null => {
+  const paid = payments.find((p) => p.commitment_id === c.id)
+  if (paid) return paid.amount
+  const b = bills?.get(c.id)
+  return b?.status === 'sin_deuda' ? 0 : b?.amount ?? c.amount
+}
 
 // Gastado en un presupuesto durante el mes
 export const spentOn = (c: Commitment, spends: Spend[]): number =>
@@ -128,12 +164,12 @@ export const spentOn = (c: Commitment, spends: Spend[]): number =>
 
 // Aporte esperado de cada miembro a la cuenta común:
 // su parte (monto fijo si lo tiene; si no, porcentaje del gasto conocido) menos lo que paga directo
-export function expectedContributions(commitments: Commitment[], shares: Share[], payments: Payment[] = []) {
+export function expectedContributions(commitments: Commitment[], shares: Share[], payments: Payment[] = [], bills?: Map<string, Bill>) {
   const active = commitments.filter((c) => c.active)
-  const total = active.filter((c) => c.kind === 'compromiso').reduce((a, c) => a + (commitmentAmount(c, payments) ?? 0), 0)
+  const total = active.filter((c) => c.kind === 'compromiso').reduce((a, c) => a + (commitmentAmount(c, payments, bills) ?? 0), 0)
   return shares.map((s) => {
     const direct = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === s.member_id)
-      .reduce((a, c) => a + (commitmentAmount(c, payments) ?? 0), 0)
+      .reduce((a, c) => a + (commitmentAmount(c, payments, bills) ?? 0), 0)
     const part = s.fixed_amount != null ? s.fixed_amount : Math.round(total * s.share)
     return { ...s, part, direct, toCommon: Math.max(0, part - direct) }
   })

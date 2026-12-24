@@ -438,3 +438,12 @@ nav.tabs button{min-height:50px}
   background:var(--warn-bg);color:var(--ink);border:0;border-radius:14px;padding:12px 14px;margin:0 0 12px;cursor:pointer}
 .monthhint.late{background:var(--rose-bg)}
 .monthhint .ic-svg{flex:none;margin-top:2px}
+/* cuentas sin nada que pagar todavía: neutras, no compiten con lo pendiente */
+.pill.wait{background:var(--brand-soft);color:var(--muted)}
+.todo.quiet{width:100%;text-align:left;font-family:inherit;color:var(--ink);min-height:52px}
+.todo.quiet .grow{min-width:0}
+.todo.quiet .t,.todo.quiet .d{display:block}
+.todo.quiet .pill{flex:0 0 auto}
+.billacts{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.billacts .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.billacts .row2 .btn{min-height:46px;font-size:14px}

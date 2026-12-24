@@ -4,37 +4,30 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
-import { MIN_PERIOD, clp, commitmentStatus, dueDate, expectedContributions, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
-import type { Doc, Task } from '../../lib/hogar'
+import { MIN_PERIOD, clp, cuentaInfo, expectedContributions, monthName, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
+import type { Commitment, Doc, Task } from '../../lib/hogar'
 import type { Reminder } from '../../lib/types'
 import { daysFromToday, fmtDate, longDate, todayISO } from '../../lib/helpers'
 import { useHogar } from './useHogar'
-import { PaidSheet, TaskSheet, completeTask, toggleContribution, usePay } from './Quick'
+import type { HogarData } from './useHogar'
+import { cuentaText, when } from './cuentaText'
+import { PaidSheet, PaySheet, TaskSheet, completeTask, toggleContribution, usePay } from './Quick'
 import { MetasCard } from './Metas'
 import { PrevMonthBanner, okToWrite, usePeriodCloses } from './Cierre'
 import { currentSub, enablePush, isIOS, pushSupported } from '../../lib/push'
 
 const SHOW_AURORA = false
-const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-const shortDate = (iso: string) => { const [, m, d] = iso.split('-').map(Number); return d + ' ' + MES[m - 1] }
-// "hoy", "mañana", "en 3 días", "hace 2 días"
-export const when = (iso: string): string => {
-  const n = daysFromToday(iso) ?? 0
-  if (n === 0) return 'hoy'
-  if (n === 1) return 'mañana'
-  if (n === -1) return 'ayer'
-  return n > 0 ? (n <= 7 ? 'en ' + n + ' días' : shortDate(iso)) : 'hace ' + (-n) + ' días'
-}
-
+const cap = (t: string) => t.replace(/^./, (x) => x.toUpperCase())
 export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
   const { family, openModal, dataVersion, bumpData, toast } = useApp()
   const period = periodOf()
   const h = useHogar(period)
-  // Mes anterior: lo que quedó sin pagar también se muestra (desde el primer mes con registros)
+  // Mes anterior: lo que falta pagar también se muestra (desde el primer mes con registros)
   const prevPeriod = shiftPeriod(period, -1)
-  // Si el mes anterior ya se cerró, lo que quedó sin pago ahí no se sigue mostrando
+  // Si el mes anterior ya se cerró, de ahí solo se siguen mostrando las boletas anotadas que no se han pagado
   const { closes } = usePeriodCloses()
-  const hasPrev = prevPeriod >= MIN_PERIOD && !closes.has(prevPeriod)
+  const hasPrev = prevPeriod >= MIN_PERIOD
+  const prevClosed = closes.has(prevPeriod)
   const hp = useHogar(hasPrev ? prevPeriod : period)
   const pay = usePay()
   const [tasks, setTasks] = useState<Task[]>([])
@@ -67,21 +60,29 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
   const active = h.commitments.filter((c) => c.active)
   const comps = active.filter((c) => c.kind === 'compromiso')
   const paidIds = new Set(h.payments.map((p) => p.commitment_id))
-  // lo que se da por pagado con el aporte (p. ej. crédito del auto) no se repite aquí
-  const unpaid = comps.filter((c) => !paidIds.has(c.id) && !c.paid_with_contribution).sort((a, b) => dueDate(a, period).localeCompare(dueDate(b, period)))
-  const exp = expectedContributions(h.commitments, h.shares, h.payments)
+  // Estado de cada cuenta. Lo que se da por pagado con el aporte (p. ej. crédito del auto) no se repite aquí
+  const own = comps.filter((c) => !c.paid_with_contribution)
+  const row = (c: Commitment, per: string, d: HogarData) => {
+    const bill = d.bills.get(c.id)
+    return { c, per, bill, sug: suggestedAmount(c, d.lastPaid, bill), info: cuentaInfo(c, per, d.payments.some((p) => p.commitment_id === c.id), bill) }
+  }
+  const cur = own.map((c) => row(c, period, h))
+  // del mes pasado: cuentas que ya existían entonces, o con boleta anotada
+  const prev = hasPrev ? own.map((c) => row(c, prevPeriod, hp)).filter((r) => r.bill || (!prevClosed && r.c.created_at < period)) : []
+  const all = [...prev, ...cur]
+  const porPagar = all.filter((r) => r.info.state === 'por_pagar').sort((a, b) => a.info.due.localeCompare(b.info.due))
+  const noLlega = all.filter((r) => r.info.state === 'aun_no_llega').sort((a, b) => (a.info.arrives ?? a.info.due).localeCompare(b.info.arrives ?? b.info.due))
+  const sinDeuda = cur.filter((r) => r.info.state === 'sin_deuda')
+  const nOpen = cur.filter((r) => r.info.state === 'por_pagar' || r.info.state === 'aun_no_llega').length
+  const exp = expectedContributions(h.commitments, h.shares, h.payments, h.bills)
   const done = new Map(h.contributions.map((k) => [k.member_id, k]))
   const pendingAportes = exp.filter((m) => !done.has(m.member_id) && m.toCommon > 0)
   const linkedTo = (id: string) => active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === id && c.paid_with_contribution).map((c) => c.name.split(' (')[0])
   const spent = h.spends.reduce((a, s) => a + s.amount, 0)
   const paidNow = comps.filter((c) => paidIds.has(c.id) && !c.paid_with_contribution)
   const paidMap = new Map(h.payments.map((p) => [p.commitment_id, p]))
-  // pendientes del mes pasado: compromisos que ya existían entonces y no tienen pago
-  const prevPaid = new Set(hp.payments.map((p) => p.commitment_id))
-  const prevUnpaid = hasPrev ? comps.filter((c) => !prevPaid.has(c.id) && !c.paid_with_contribution
-    && ((c as unknown as { created_at?: string }).created_at ?? '') < period) : []
   const today = todayISO()
-  const total = prevUnpaid.length + unpaid.length + pendingAportes.length + tasks.length + docs.length + rems.length
+  const total = porPagar.length + pendingAportes.length + tasks.length + docs.length + rems.length
 
   const doPay = async (id: string, f: () => Promise<void>) => { setBusy(id); await f(); setBusy(null) }
 
@@ -91,7 +92,7 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
         <div className="th-date">{longDate().replace(/^./, (x) => x.toUpperCase())}</div>
         <div className="th-name">{total === 0 ? 'Todo al día' : total === 1 ? '1 pendiente' : total + ' pendientes'}</div>
         <div className="hoy-stats">
-          <button onClick={() => goMes()}><b>{comps.length - unpaid.length}/{comps.length}</b><span>pagos del mes</span></button>
+          <button onClick={() => goMes()}><b>{comps.length - nOpen}/{comps.length}</b><span>cuentas resueltas</span></button>
           <button onClick={() => goMes()}><b>{clp(spent)}</b><span>gastos del mes</span></button>
         </div>
       </div>
@@ -109,45 +110,23 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
         </div>
       )}
 
-      {prevUnpaid.length > 0 && (
+      {(porPagar.length > 0 || paidNow.length > 0) && (
         <section className="hoy-sec">
-          <h3>Quedó pendiente de {periodLabel(prevPeriod).toLowerCase()}</h3>
-          {prevUnpaid.map((c) => {
-            const sug = suggestedAmount(c, hp.lastPaid)
+          <h3>{porPagar.length > 0 ? 'Por pagar' : 'Cuentas de este mes'}</h3>
+          {porPagar.map(({ c, per, info, sug, bill }) => {
+            const key = per + c.id
             return (
-              <div className="todo" key={'prev' + c.id}>
-                <span className="stdot" aria-label="Pendiente" />
-                <div className="grow">
-                  <div className="t ellipsis">{c.name}</div>
-                  <div className="d">Venció el {fmtDate(dueDate(c, prevPeriod))}{sug != null ? ' · ' + (c.amount != null ? '' : '≈ ') + clp(sug) : ''}</div>
-                </div>
-                <button className="act" disabled={busy === 'prev' + c.id} onClick={() => doPay('prev' + c.id, () => pay(c, prevPeriod, sug))}>
-                  <Ic name="check" /> Pagado
-                </button>
-              </div>
-            )
-          })}
-        </section>
-      )}
-
-      {(unpaid.length > 0 || paidNow.length > 0) && (
-        <section className="hoy-sec">
-          <h3>Cuentas de este mes</h3>
-          {unpaid.map((c) => {
-            const late = commitmentStatus(c, period, false) === 'atrasado'
-            const sug = suggestedAmount(c, h.lastPaid)
-            const due = dueDate(c, period)
-            return (
-              <div className="todo" key={c.id}>
-                <span className="stdot" aria-label="Pendiente" />
-                <div className="grow">
+              <div className="todo" key={key}>
+                <span className="stdot" aria-label="Por pagar" />
+                <button className="grow txtbtn" onClick={() => openModal(<PaySheet c={c} period={per} suggested={sug} shares={h.shares} bill={bill} />)}>
                   <div className="t ellipsis">{c.name}</div>
                   <div className="d">
-                    {late ? 'Venció ' + when(due) : 'Vence ' + when(due)}
-                    {sug != null ? ' · ' + (c.amount != null ? '' : '≈ ') + clp(sug) : ''}
+                    {cap(cuentaText(info))}
+                    {sug != null ? ' · ' + ((c.amount != null && !info.unseen) || bill?.amount != null ? '' : '≈ ') + clp(sug) : ''}
+                    {per !== period ? ' · de ' + monthName(per) : ''}
                   </div>
-                </div>
-                <button className="act" disabled={busy === c.id} onClick={() => doPay(c.id, () => pay(c, period, sug))}>
+                </button>
+                <button className="act" disabled={busy === key} onClick={() => doPay(key, () => pay(c, per, sug, h.shares, bill))}>
                   <Ic name="check" /> Pagar
                 </button>
               </div>
@@ -166,6 +145,21 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
               </div>
             )
           })}
+        </section>
+      )}
+
+      {(noLlega.length > 0 || sinDeuda.length > 0) && (
+        <section className="hoy-sec">
+          <h3>Nada que hacer por ahora</h3>
+          {[...noLlega, ...sinDeuda].map(({ c, per, info, sug, bill }) => (
+            <button className="todo quiet" key={per + c.id} onClick={() => openModal(<PaySheet c={c} period={per} suggested={sug} shares={h.shares} bill={bill} />)}>
+              <span className="grow">
+                <span className="t ellipsis">{c.name}</span>
+                <span className="d">{cap(cuentaText(info))}{per !== period ? ' · de ' + monthName(per) : ''}</span>
+              </span>
+              <span className={'pill ' + (info.state === 'sin_deuda' ? 'ok' : 'wait')}>{info.state === 'sin_deuda' ? 'Sin deuda' : 'Aún no llega'}</span>
+            </button>
+          ))}
         </section>
       )}
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
-import { closeDeadline, monthName, monthState, periodLabel, periodOf, shiftPeriod, MIN_PERIOD } from '../../lib/hogar'
+import { closeDeadline, cuentaInfo, monthName, monthState, periodLabel, periodOf, shiftPeriod, MIN_PERIOD } from '../../lib/hogar'
 import type { MonthState, PeriodClose } from '../../lib/hogar'
 import { fmtDate } from '../../lib/helpers'
 import type { HogarData } from './useHogar'
@@ -73,17 +73,23 @@ export function CierreCard({ period, h }: { period: string; h: HogarData }) {
   const name = monthName(period)
   const comps = h.commitments.filter((x) => x.kind === 'compromiso' && x.active)
   const paid = new Set(h.payments.map((p) => p.commitment_id))
-  const unpaid = comps.filter((x) => !paid.has(x.id))
+  const states = comps.map((x) => cuentaInfo(x, period, paid.has(x.id), h.bills.get(x.id)).state)
+  // "Sin deuda" cuenta como resuelta: no frena el cierre
+  const toPay = states.filter((s) => s === 'por_pagar').length
+  const waiting = states.filter((s) => s === 'aun_no_llega').length
+  const debts = comps.filter((x) => !paid.has(x.id) && h.bills.get(x.id)?.status === 'por_pagar').length
   const unconfirmed = h.payments.filter((p) => !p.confirmed).length
   const missingAportes = h.shares.filter((s) => !h.contributions.some((k) => k.member_id === s.member_id)).length
   const pend = [
-    unpaid.length ? unpaid.length + (unpaid.length === 1 ? ' cuenta sin pago' : ' cuentas sin pago') : '',
+    toPay ? toPay + (toPay === 1 ? ' cuenta por pagar' : ' cuentas por pagar') : '',
+    waiting ? waiting + (waiting === 1 ? ' boleta que aún no llega' : ' boletas que aún no llegan') : '',
     unconfirmed ? unconfirmed + ' por conciliar con la cartola' : '',
     missingAportes ? missingAportes + (missingAportes === 1 ? ' aporte sin registrar' : ' aportes sin registrar') : '',
   ].filter(Boolean)
 
   const close = async () => {
     const msg = '¿Cerrar ' + name + '?' + (pend.length ? '\n\nQueda pendiente: ' + pend.join(', ') + '.' : '')
+      + (debts ? '\n\nLo que tiene boleta anotada seguirá en Hoy hasta que se pague.' : '')
       + '\n\nDespués, si anotas algo en ' + name + ', TYBO te va a preguntar antes.'
     if (!confirm(msg)) return
     setBusy(true)

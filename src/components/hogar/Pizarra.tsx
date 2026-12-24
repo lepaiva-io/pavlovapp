@@ -8,7 +8,7 @@ import { REPEAT_LABEL } from '../../lib/hogar'
 import type { Share, Task } from '../../lib/hogar'
 import { daysFromToday, todayISO } from '../../lib/helpers'
 import { TaskSheet, completeTask } from './Quick'
-import { when } from './Hoy'
+import { when } from './cuentaText'
 
 const IDEAS: Partial<Task>[] = [
   { title: 'Sacar la basura', repeat: 'weekly' },
