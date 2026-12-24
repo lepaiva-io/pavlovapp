@@ -11,6 +11,7 @@ export interface Commitment {
   amount: number | null; kind: CommitmentKind; paid_with_contribution: boolean;
   payer_member_id: string | null; payment_method: string | null; due_day: number | null;
   notes: string | null; active: boolean; sort: number; parts: string[] | null; created_at: string;
+  owner_user_id: string | null // con dueño = cuenta personal: no es gasto del hogar
   // cuándo suele llegar la boleta, y si llega o vence en el mes siguiente al que cubre
   bill_day: number | null; bill_next_month: boolean; due_next_month: boolean
 }
@@ -162,13 +163,17 @@ export const commitmentAmount = (c: Commitment, payments: Payment[], bills?: Map
 export const spentOn = (c: Commitment, spends: Spend[]): number =>
   spends.filter((s) => s.commitment_id === c.id).reduce((a, s) => a + s.amount, 0)
 
+// El aporte de un mes se transfiere a fin de ese mes o a comienzos del siguiente: antes de este día no se pide
+export const APORTE_DAY = 25
+
 // Aporte esperado de cada miembro a la cuenta común:
 // su parte (monto fijo si lo tiene; si no, porcentaje del gasto conocido) menos lo que paga directo
 export function expectedContributions(commitments: Commitment[], shares: Share[], payments: Payment[] = [], bills?: Map<string, Bill>) {
-  const active = commitments.filter((c) => c.active)
-  const total = active.filter((c) => c.kind === 'compromiso').reduce((a, c) => a + (commitmentAmount(c, payments, bills) ?? 0), 0)
+  // Las cuentas personales (p. ej. la tarjeta propia de alguien) no suman al gasto común ni se descuentan del aporte
+  const shared = commitments.filter((c) => c.active && c.kind === 'compromiso' && !c.owner_user_id)
+  const total = shared.reduce((a, c) => a + (commitmentAmount(c, payments, bills) ?? 0), 0)
   return shares.map((s) => {
-    const direct = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === s.member_id)
+    const direct = shared.filter((c) => c.payer_member_id === s.member_id)
       .reduce((a, c) => a + (commitmentAmount(c, payments, bills) ?? 0), 0)
     const part = s.fixed_amount != null ? s.fixed_amount : Math.round(total * s.share)
     return { ...s, part, direct, toCommon: Math.max(0, part - direct) }
