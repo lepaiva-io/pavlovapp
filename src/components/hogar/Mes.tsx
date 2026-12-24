@@ -148,7 +148,8 @@ function Aportes({ period }: { period: string }) {
   const { family, openModal, toast } = useApp()
   const h = useHogar(period)
   if (h.loading) return <Spinner />
-  const active = h.commitments.filter((c) => c.active)
+  // sin las cuentas personales: no son parte de la cuenta común
+  const active = h.commitments.filter((c) => c.active && !c.owner_user_id)
   const exp = expectedContributions(h.commitments, h.shares, h.payments, h.bills)
   const commonC = active.filter((c) => c.kind === 'compromiso' && !c.payer_member_id)
   const outKnown = commonC.reduce((a, c) => a + (commitmentAmount(c, h.payments, h.bills) ?? suggestedAmount(c, h.lastPaid) ?? 0), 0)
@@ -158,9 +159,12 @@ function Aportes({ period }: { period: string }) {
   const left = inReal - outKnown
 
   const toggle = async (memberId: string, amount: number) => {
+    const k = done.get(memberId)
+    // Al volver a marcarlo se guarda el monto calculado, no el que estaba: se avisa antes de borrar
+    if (k && !confirm('¿Borrar el aporte de ' + clp(k.amount) + ' registrado el ' + fmtDate(k.transferred_on) + '?')) return
     if (!(await okToWrite(family!.id, period))) return
     const linked = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === memberId && c.paid_with_contribution)
-    const err = await toggleContribution(family!.id, period, memberId, amount, done.get(memberId)?.id ?? null, linked)
+    const err = await toggleContribution(family!.id, period, memberId, amount, k?.id ?? null, linked)
     if (err) toast(err)
     await h.reload()
   }
@@ -184,8 +188,8 @@ function Aportes({ period }: { period: string }) {
             <div className="avatar" style={{ background: m.color || 'var(--brand-d)' }}>{m.display_name.slice(0, 1).toUpperCase()}</div>
             <div className="grow">
               <div style={{ fontWeight: 700 }}>{m.display_name}</div>
-              <div style={{ fontSize: 20, fontWeight: 800 }}>{clp(m.toCommon)}</div>
-              <div className="muted" style={{ fontSize: 12 }}>{linked.length ? 'Además paga directo: ' + linked.join(', ') : ''}{k ? (linked.length ? ' · ' : '') + 'transferido el ' + fmtDate(k.transferred_on) : ''}</div>
+              <div style={{ fontSize: 20, fontWeight: 800 }}>{clp(k ? k.amount : m.toCommon)}</div>
+              <div className="muted" style={{ fontSize: 12 }}>{linked.length ? 'Además paga directo: ' + linked.join(', ') : ''}{k ? (linked.length ? ' · ' : '') + 'transferido el ' + fmtDate(k.transferred_on) + (k.amount !== m.toCommon ? ' · según el cálculo eran ' + clp(m.toCommon) : '') : ''}</div>
             </div>
             <button className={'pill ' + (k ? 'ok' : 'warn')} onClick={() => toggle(m.member_id, m.toCommon)}>{k ? 'Transferido' : 'Pendiente'}</button>
           </div>
