@@ -163,6 +163,9 @@ export const commitmentAmount = (c: Commitment, payments: Payment[], bills?: Map
 export const spentOn = (c: Commitment, spends: Spend[]): number =>
   spends.filter((s) => s.commitment_id === c.id).reduce((a, s) => a + s.amount, 0)
 
+// El aporte de un mes se transfiere a fin de ese mes o a comienzos del siguiente: antes de este día no se pide
+export const APORTE_DAY = 25
+
 // Aporte esperado de cada miembro a la cuenta común:
 // su parte (monto fijo si lo tiene; si no, porcentaje del gasto conocido) menos lo que paga directo
 export function expectedContributions(commitments: Commitment[], shares: Share[], payments: Payment[] = [], bills?: Map<string, Bill>) {

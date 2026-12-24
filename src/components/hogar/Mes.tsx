@@ -178,7 +178,7 @@ function Aportes({ period }: { period: string }) {
           <span>Cuentas comunes</span><b>− {clp(outKnown)}</b>
           <span><b>Queda</b></span><b style={{ color: left < 0 ? 'var(--rose)' : 'var(--done-fg)' }}>{clp(left)}</b>
         </div>
-        <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Mientras falte un aporte, lo que queda se ve más bajo. Los gastos anotados ({clp(spent)}) no se restan aquí: la mayoría llega en la tarjeta familiar.</p>
+        <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>El aporte de un mes entra a fin de ese mes o a comienzos del siguiente; mientras falte, lo que queda se ve más bajo. Los gastos anotados ({clp(spent)}) no se restan aquí: la mayoría llega en la tarjeta familiar.</p>
       </div>
       {exp.map((m) => {
         const k = done.get(m.member_id)

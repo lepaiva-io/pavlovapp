@@ -4,7 +4,7 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
-import { MIN_PERIOD, clp, cuentaInfo, expectedContributions, monthName, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
+import { APORTE_DAY, MIN_PERIOD, clp, cuentaInfo, expectedContributions, monthName, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
 import type { Commitment, Doc, Task } from '../../lib/hogar'
 import type { Reminder } from '../../lib/types'
 import { daysFromToday, fmtDate, longDate, todayISO } from '../../lib/helpers'
@@ -74,9 +74,13 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
   const noLlega = all.filter((r) => r.info.state === 'aun_no_llega').sort((a, b) => (a.info.arrives ?? a.info.due).localeCompare(b.info.arrives ?? b.info.due))
   const sinDeuda = cur.filter((r) => r.info.state === 'sin_deuda')
   const nOpen = cur.filter((r) => r.info.state === 'por_pagar' || r.info.state === 'aun_no_llega').length
-  const exp = expectedContributions(h.commitments, h.shares, h.payments, h.bills)
-  const done = new Map(h.contributions.map((k) => [k.member_id, k]))
-  const pendingAportes = exp.filter((m) => !done.has(m.member_id) && m.toCommon > 0)
+  const aportesDe = (per: string, d: HogarData) => expectedContributions(d.commitments, d.shares, d.payments, d.bills)
+    .filter((m) => m.toCommon > 0 && !d.contributions.some((k) => k.member_id === m.member_id)).map((m) => ({ ...m, per }))
+  // Primero lo que falta del mes pasado; el de este mes recién se pide a fin de mes
+  const pendingAportes = [
+    ...(hasPrev && !prevClosed ? aportesDe(prevPeriod, hp) : []),
+    ...(new Date().getDate() >= APORTE_DAY ? aportesDe(period, h) : []),
+  ]
   const linkedTo = (id: string) => active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === id && c.paid_with_contribution).map((c) => c.name.split(' (')[0])
   const spent = h.spends.reduce((a, s) => a + s.amount, 0)
   const paidNow = comps.filter((c) => paidIds.has(c.id) && !c.paid_with_contribution)
@@ -167,16 +171,16 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
         <section className="hoy-sec">
           <h3>Aportes a la cuenta común</h3>
           {pendingAportes.map((m) => (
-            <div className="todo" key={m.member_id}>
+            <div className="todo" key={m.per + m.member_id}>
               <div className="grow">
                 <div className="t">{m.display_name}</div>
-                <div className="d">Aporte de este mes · {clp(m.toCommon)}{linkedTo(m.member_id).length ? ' (+ ' + linkedTo(m.member_id).join(', ') + ')' : ''}</div>
+                <div className="d">Aporte de {monthName(m.per)} · {clp(m.toCommon)}{linkedTo(m.member_id).length ? ' (+ ' + linkedTo(m.member_id).join(', ') + ')' : ''}</div>
               </div>
-              <button className="act" disabled={busy === m.member_id} onClick={() => doPay(m.member_id, async () => {
-                if (!(await okToWrite(family!.id, period))) return
+              <button className="act" disabled={busy === m.per + m.member_id} onClick={() => doPay(m.per + m.member_id, async () => {
+                if (!(await okToWrite(family!.id, m.per))) return
                 const linked = active.filter((c) => c.kind === 'compromiso' && c.payer_member_id === m.member_id && c.paid_with_contribution)
-                const err = await toggleContribution(family!.id, period, m.member_id, m.toCommon, null, linked)
-                if (err) toast(err); else toast('Aporte de ' + m.display_name + ' registrado')
+                const err = await toggleContribution(family!.id, m.per, m.member_id, m.toCommon, null, linked)
+                if (err) toast(err); else toast('Aporte de ' + m.display_name + ' registrado · ' + monthName(m.per))
                 bumpData()
               })}><Ic name="check" /> Transferido</button>
             </div>
