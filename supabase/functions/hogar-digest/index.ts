@@ -20,6 +20,8 @@ const init = () => ready ??= (async () => {
   CRON_SECRET = (cron.data as string) || ''
 })()
 const DEFAULT_DUE_DAY = 10
+const DEFAULT_BILL_TERM = 10
+const MIN_PERIOD = '2026-11-01' // primer mes con registros en TYBO
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info' }
 
 // Fecha de hoy en Chile (YYYY-MM-DD)
@@ -28,24 +30,47 @@ const days = (from: string, to: string) => Math.round((Date.parse(to + 'T00:00:0
 // Atrasos: se avisa al día siguiente y después una vez por semana, para no saturar
 const nagLate = (n: number) => n === -1 || (n < 0 && n % 7 === 0)
 
-async function linesFor(familyId: string, today: string): Promise<string[]> {
-  const [y, m] = today.split('-').map(Number)
-  const period = `${y}-${String(m).padStart(2, '0')}-01`
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  const [c, p, t, d, pets] = await Promise.all([
-    db.from('hogar_commitments').select('id,name,due_day,paid_with_contribution').eq('family_id', familyId).eq('kind', 'compromiso').eq('active', true),
-    db.from('hogar_payments').select('commitment_id').eq('family_id', familyId).eq('period', period),
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const shift = (period: string, n: number) => { const [y, m] = period.split('-').map(Number); return iso(new Date(Date.UTC(y, m - 1 + n, 1))) }
+const dayIn = (period: string, day: number, next: boolean) => {
+  const [y, m] = (next ? shift(period, 1) : period).split('-').map(Number)
+  return iso(new Date(Date.UTC(y, m - 1, Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate()))))
+}
+
+// userId: las cuentas personales (con dueño) solo se avisan a su dueño
+async function linesFor(familyId: string, today: string, userId: string | null): Promise<string[]> {
+  const period = today.slice(0, 8) + '01'
+  const prev = shift(period, -1)
+  const [c, p, b, cl, t, d, pets] = await Promise.all([
+    db.from('hogar_commitments').select('id,name,due_day,due_next_month,bill_day,bill_next_month,paid_with_contribution,owner_user_id,created_at')
+      .eq('family_id', familyId).eq('kind', 'compromiso').eq('active', true),
+    db.from('hogar_payments').select('commitment_id,period').eq('family_id', familyId).in('period', [prev, period]),
+    db.from('hogar_bills').select('commitment_id,period,status,due_on').eq('family_id', familyId).in('period', [prev, period]),
+    db.from('hogar_period_closes').select('period').eq('family_id', familyId).eq('period', prev),
     db.from('hogar_tasks').select('title,due_on').eq('family_id', familyId).is('done_at', null).not('due_on', 'is', null).lte('due_on', today),
     db.from('hogar_documents').select('title,expires_on').eq('family_id', familyId).not('expires_on', 'is', null),
     db.from('pets').select('id,name').eq('family_id', familyId),
   ])
   const out: string[] = []
-  const paid = new Set((p.data || []).map((x) => x.commitment_id))
-  for (const k of c.data || []) {
-    if (paid.has(k.id) || k.paid_with_contribution) continue
-    const due = `${period.slice(0, 8)}${String(Math.min(k.due_day ?? DEFAULT_DUE_DAY, last)).padStart(2, '0')}`
+  const paid = new Set((p.data || []).map((x) => x.period + x.commitment_id))
+  const bills = new Map((b.data || []).map((x) => [x.period + x.commitment_id, x]))
+  const prevClosed = (cl.data || []).length > 0
+  // Mismas reglas que cuentaInfo() en src/lib/hogar.ts: se avisa solo lo que está "por pagar"
+  for (const per of prev >= MIN_PERIOD ? [prev, period] : [period]) for (const k of c.data || []) {
+    if (paid.has(per + k.id) || k.paid_with_contribution || (k.owner_user_id && k.owner_user_id !== userId)) continue
+    const bill = bills.get(per + k.id)
+    if (bill?.status === 'sin_deuda') continue
+    if (per === prev && !bill && (prevClosed || k.created_at >= period)) continue
+    const arrives = k.bill_day == null ? null : dayIn(per, k.bill_day, k.bill_next_month)
+    if (!bill && arrives && today < arrives) continue // aún no llega
+    const due = bill?.due_on ?? (k.due_day == null && arrives
+      ? iso(new Date(Date.parse(arrives + 'T00:00:00Z') + DEFAULT_BILL_TERM * 86400000))
+      : dayIn(per, k.due_day ?? DEFAULT_DUE_DAY, k.due_next_month))
     const n = days(today, due)
-    if (n === 3) out.push(`💳 ${k.name} vence en 3 días`)
+    // Sin boleta anotada ni día de vencimiento propio no se sabe si hay deuda: se pide revisar, no se da por atrasada
+    if (!bill?.due_on && k.due_day == null && arrives) {
+      if (n === 0 || nagLate(n)) out.push(`🧾 ${k.name}: revisa si llegó la boleta`)
+    } else if (n === 3) out.push(`💳 ${k.name} vence en 3 días`)
     else if (n === 0) out.push(`💳 ${k.name} vence hoy`)
     else if (nagLate(n)) out.push(`⚠️ ${k.name} atrasado (${-n} días)`)
   }
@@ -105,22 +130,23 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: 'no autorizado' }, 401)
     const { data: subs } = await db.from('hogar_push_subs').select('id,endpoint,p256dh,auth,family_id').eq('user_id', u.user.id)
     if (!subs?.length) return json({ sent: 0 })
-    const lines = await linesFor(subs[0].family_id, today)
+    const lines = await linesFor(subs[0].family_id, today, u.user.id)
     const msg = lines.length ? message(lines) : { title: 'TYBO', body: 'Avisos activados. Hoy no hay nada pendiente.' }
     return json({ sent: await sendTo(subs, msg.title, msg.body), lines: lines.length })
   }
 
   // Resumen diario (cron)
   if (!CRON_SECRET || req.headers.get('x-cron-secret') !== CRON_SECRET) return json({ error: 'no autorizado' }, 401)
-  const { data: subs } = await db.from('hogar_push_subs').select('id,endpoint,p256dh,auth,family_id')
-  const byFam = new Map<string, typeof subs>()
-  for (const s of subs || []) byFam.set(s.family_id, [...(byFam.get(s.family_id) || []), s])
+  const { data: subs } = await db.from('hogar_push_subs').select('id,endpoint,p256dh,auth,family_id,user_id')
+  // Un resumen por persona: cada una ve lo familiar y lo suyo
+  const byUser = new Map<string, typeof subs>()
+  for (const s of subs || []) byUser.set(s.family_id + '|' + s.user_id, [...(byUser.get(s.family_id + '|' + s.user_id) || []), s])
   let sent = 0
-  for (const [fid, list] of byFam) {
-    const lines = await linesFor(fid, today)
+  for (const list of byUser.values()) {
+    const lines = await linesFor(list![0].family_id, today, list![0].user_id)
     if (!lines.length) continue
     const msg = message(lines)
     sent += await sendTo(list!, msg.title, msg.body)
   }
-  return json({ today, families: byFam.size, sent })
+  return json({ today, people: byUser.size, sent })
 })

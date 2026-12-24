@@ -3,13 +3,16 @@ import type { FormEvent } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { FullScreen, Field, Area, SelectF, Gap } from '../ui'
-import { CATEGORIES, DEFAULT_DUE_DAY, DOC_CATEGORIES } from '../../lib/hogar'
+import { CATEGORIES, DEFAULT_BILL_TERM, DEFAULT_DUE_DAY, DOC_CATEGORIES } from '../../lib/hogar'
 import type { Account, Commitment, CommitmentKind, Doc, Share } from '../../lib/hogar'
 import type { Member } from '../../lib/types'
 
 const val = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
 const orNull = (s: string) => (s === '' ? null : s)
 const toInt = (s: string) => Number(s.replace(/[^\d-]/g, '') || 0)
+
+// Gastos comunes y tarjetas de un mes suelen cobrarse el mes siguiente
+const NEXT_OPTS: [string, string][] = [['no', 'El mismo mes que cubre'], ['si', 'El mes siguiente']]
 
 // ---------- COMPROMISO / PRESUPUESTO ----------
 export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; shares: Share[]; kind?: CommitmentKind }) {
@@ -31,6 +34,8 @@ export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; sha
       family_id: family!.id, name, kind, category: val(fd, 'category'), amount: !isC ? x.amount ?? null : amt === '' ? null : toInt(amt),
       payer_member_id: isC ? orNull(payer) : null, payment_method: orNull(val(fd, 'payment_method')),
       due_day: isC && dd ? Number(dd) : null, notes: orNull(val(fd, 'notes')), active: val(fd, 'active') !== 'false',
+      bill_day: isC && val(fd, 'bill_day') ? Number(val(fd, 'bill_day')) : null,
+      bill_next_month: isC && val(fd, 'bill_next') === 'si', due_next_month: isC && val(fd, 'due_next') === 'si',
       paid_with_contribution: isC && !!payer && val(fd, 'pwc') === 'si',
       parts: isC && val(fd, 'parts') ? val(fd, 'parts').split(',').map((z) => z.trim()).filter(Boolean) : null,
     }
@@ -72,7 +77,14 @@ export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; sha
           </>
         )}
         {isC && <Field label="Medio de pago" name="payment_method" defaultValue={x.payment_method} placeholder="PAC, tarjeta familiar, transferencia…" />}
-        {isC && <Field label={'Día de vencimiento (vacío = día ' + DEFAULT_DUE_DAY + ')'} name="due_day" type="number" defaultValue={x.due_day} />}
+        {isC && (
+          <>
+            <Field label="Día en que suele llegar la boleta (vacío = no hay que esperarla)" name="bill_day" type="number" defaultValue={x.bill_day} />
+            <SelectF label="¿En qué mes llega?" name="bill_next" defaultValue={x.bill_next_month ? 'si' : 'no'} options={NEXT_OPTS} />
+            <Field label={'Día de vencimiento (vacío = ' + DEFAULT_BILL_TERM + ' días después de la boleta, o día ' + DEFAULT_DUE_DAY + ')'} name="due_day" type="number" defaultValue={x.due_day} />
+            <SelectF label="¿En qué mes vence?" name="due_next" defaultValue={x.due_next_month ? 'si' : 'no'} options={NEXT_OPTS} />
+          </>
+        )}
         {isC && <Field label="Desglose al pagar (opcional, separado por comas)" name="parts" defaultValue={x.parts?.join(', ')} placeholder="Nacional, Internacional" />}
         <SelectF label="Estado" name="active" defaultValue={x.active === false ? 'false' : 'true'} options={[['true', 'Activo'], ['false', 'Inactivo (no suma)']]} />
         <Area label="Notas" name="notes" defaultValue={x.notes} />

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
-import type { Commitment, Contribution, Payment, Share, Spend } from '../../lib/hogar'
+import type { Bill, Commitment, Contribution, Payment, Share, Spend } from '../../lib/hogar'
 
 export interface HogarData {
   shares: Share[]; commitments: Commitment[]; payments: Payment[]; contributions: Contribution[]; spends: Spend[]
+  // boletas anotadas del mes, por compromiso
+  bills: Map<string, Bill>
   // último monto pagado de cada compromiso antes de este mes (para sugerir el monto de los variables)
   lastPaid: Map<string, number>
   // user_id -> nombre a mostrar (para decir quién anotó un gasto)
@@ -13,7 +15,7 @@ export interface HogarData {
 }
 
 type D = Omit<HogarData, 'loading' | 'reload'>
-const EMPTY: D = { shares: [], commitments: [], payments: [], contributions: [], spends: [], lastPaid: new Map(), whoByUser: new Map() }
+const EMPTY: D = { shares: [], commitments: [], payments: [], contributions: [], spends: [], bills: new Map(), lastPaid: new Map(), whoByUser: new Map() }
 
 // Carga lo necesario para un mes (period = YYYY-MM-01)
 export function useHogar(period: string): HogarData {
@@ -24,7 +26,7 @@ export function useHogar(period: string): HogarData {
   const reload = useCallback(async () => {
     if (!family) return
     const fid = family.id
-    const [s, c, p, k, g, prev, fm] = await Promise.all([
+    const [s, c, p, k, g, prev, fm, b] = await Promise.all([
       sb.from('hogar_shares').select('*').eq('family_id', fid).order('display_name'),
       sb.from('hogar_commitments').select('*').eq('family_id', fid).order('sort').order('created_at'),
       sb.from('hogar_payments').select('*').eq('family_id', fid).eq('period', period),
@@ -32,6 +34,7 @@ export function useHogar(period: string): HogarData {
       sb.from('hogar_budget_spends').select('*').eq('family_id', fid).eq('period', period).order('created_at', { ascending: false }),
       sb.from('hogar_payments').select('commitment_id,amount,period').eq('family_id', fid).lt('period', period).order('period', { ascending: false }).limit(200),
       sb.from('family_members').select('id,user_id').eq('family_id', fid),
+      sb.from('hogar_bills').select('*').eq('family_id', fid).eq('period', period),
     ])
     const shares = (s.data || []) as Share[]
     const lastPaid = new Map<string, number>()
@@ -44,7 +47,7 @@ export function useHogar(period: string): HogarData {
     setD({
       shares, commitments: (c.data || []) as Commitment[],
       payments: (p.data || []) as Payment[], contributions: (k.data || []) as Contribution[], spends: (g.data || []) as Spend[],
-      lastPaid, whoByUser,
+      bills: new Map(((b.data || []) as Bill[]).map((x) => [x.commitment_id, x])), lastPaid, whoByUser,
     })
     setLoading(false)
   }, [family, period])
