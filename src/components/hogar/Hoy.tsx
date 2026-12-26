@@ -61,14 +61,14 @@ export default function Hoy({ goMes }: { goMes: (period?: string) => void }) {
   const comps = active.filter((c) => c.kind === 'compromiso')
   const paidIds = new Set(h.payments.map((p) => p.commitment_id))
   // Estado de cada cuenta. Lo que se da por pagado con el aporte (p. ej. crédito del auto) no se repite aquí
-  const own = comps.filter((c) => !c.paid_with_contribution)
+  const ownOf = (d: HogarData) => d.commitments.filter((c) => c.active && c.kind === 'compromiso' && !c.paid_with_contribution)
   const row = (c: Commitment, per: string, d: HogarData) => {
     const bill = d.bills.get(c.id)
     return { c, per, bill, sug: suggestedAmount(c, d.lastPaid, bill), info: cuentaInfo(c, per, d.payments.some((p) => p.commitment_id === c.id), bill) }
   }
-  const cur = own.map((c) => row(c, period, h))
+  const cur = ownOf(h).map((c) => row(c, period, h))
   // del mes pasado: cuentas que ya existían entonces, o con boleta anotada
-  const prev = hasPrev ? own.map((c) => row(c, prevPeriod, hp)).filter((r) => r.bill || (!prevClosed && r.c.created_at < period)) : []
+  const prev = hasPrev ? ownOf(hp).map((c) => row(c, prevPeriod, hp)).filter((r) => r.bill || (!prevClosed && r.c.created_at < period)) : []
   const all = [...prev, ...cur]
   const porPagar = all.filter((r) => r.info.state === 'por_pagar').sort((a, b) => a.info.due.localeCompare(b.info.due))
   const noLlega = all.filter((r) => r.info.state === 'aun_no_llega').sort((a, b) => (a.info.arrives ?? a.info.due).localeCompare(b.info.arrives ?? b.info.due))

@@ -42,7 +42,7 @@ async function linesFor(familyId: string, today: string, userId: string | null):
   const period = today.slice(0, 8) + '01'
   const prev = shift(period, -1)
   const [c, p, b, cl, t, d, pets] = await Promise.all([
-    db.from('hogar_commitments').select('id,name,due_day,due_next_month,bill_day,bill_next_month,paid_with_contribution,owner_user_id,created_at')
+    db.from('hogar_commitments').select('id,name,due_day,due_next_month,bill_day,bill_next_month,paid_with_contribution,owner_user_id,created_at,months')
       .eq('family_id', familyId).eq('kind', 'compromiso').eq('active', true),
     db.from('hogar_payments').select('commitment_id,period').eq('family_id', familyId).in('period', [prev, period]),
     db.from('hogar_bills').select('commitment_id,period,status,due_on').eq('family_id', familyId).in('period', [prev, period]),
@@ -60,6 +60,7 @@ async function linesFor(familyId: string, today: string, userId: string | null):
     if (paid.has(per + k.id) || k.paid_with_contribution || (k.owner_user_id && k.owner_user_id !== userId)) continue
     const bill = bills.get(per + k.id)
     if (bill?.status === 'sin_deuda') continue
+    if (!bill && k.months?.length && !k.months.includes(Number(per.slice(5, 7)))) continue // no toca ese mes
     if (per === prev && !bill && (prevClosed || k.created_at >= period)) continue
     const arrives = k.bill_day == null ? null : dayIn(per, k.bill_day, k.bill_next_month)
     if (!bill && arrives && today < arrives) continue // aún no llega
@@ -70,7 +71,8 @@ async function linesFor(familyId: string, today: string, userId: string | null):
     // Sin boleta anotada ni día de vencimiento propio no se sabe si hay deuda: se pide revisar, no se da por atrasada
     if (!bill?.due_on && k.due_day == null && arrives) {
       if (n === 0 || nagLate(n)) out.push(`🧾 ${k.name}: revisa si llegó la boleta`)
-    } else if (n === 3) out.push(`💳 ${k.name} vence en 3 días`)
+    } else if (n === 7 && k.months?.length) out.push(`💳 ${k.name} vence en 7 días`) // no es mensual: se avisa antes
+    else if (n === 3) out.push(`💳 ${k.name} vence en 3 días`)
     else if (n === 0) out.push(`💳 ${k.name} vence hoy`)
     else if (nagLate(n)) out.push(`⚠️ ${k.name} atrasado (${-n} días)`)
   }

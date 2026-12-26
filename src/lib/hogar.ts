@@ -14,6 +14,7 @@ export interface Commitment {
   owner_user_id: string | null // con dueño = cuenta personal: no es gasto del hogar
   // cuándo suele llegar la boleta, y si llega o vence en el mes siguiente al que cubre
   bill_day: number | null; bill_next_month: boolean; due_next_month: boolean
+  months: number[] | null // meses en que se paga (1-12); null = todos
 }
 export interface Payment { id: string; commitment_id: string; period: string; amount: number; paid_on: string; breakdown: Record<string, number> | null; confirmed: boolean }
 export interface Spend { id: string; commitment_id: string; period: string; amount: number; spent_on: string; note: string | null; created_by: string | null; created_at: string; receipt_path?: string | null }
@@ -78,6 +79,19 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 export const periodLabel = (p: string): string => {
   const [y, m] = p.split('-').map(Number)
   return `${MESES[m - 1]} ${y}`
+}
+
+// ---------- Cuentas que no son de todos los meses ----------
+// Contribuciones y derecho de aseo se cobran en cuatro cuotas, que no están a la misma distancia entre sí
+export const CUOTAS_ANUALES = [4, 6, 9, 11]
+export const MESES_CORTOS = MESES.map((m) => m.slice(0, 3))
+export const inMonth = (c: Pick<Commitment, 'months'>, period: string): boolean =>
+  !c.months?.length || c.months.includes(Number(period.slice(5, 7)))
+// Próximo mes en que toca pagar, después de este período
+export function nextMonth(c: Pick<Commitment, 'months'>, period: string): string {
+  let p = shiftPeriod(period, 1)
+  for (let i = 0; i < 11 && !inMonth(c, p); i++) p = shiftPeriod(p, 1)
+  return p
 }
 
 // ---------- Cierre de mes ----------
