@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
+import { inMonth } from '../../lib/hogar'
 import type { Bill, Commitment, Contribution, Payment, Share, Spend } from '../../lib/hogar'
 
 export interface HogarData {
-  shares: Share[]; commitments: Commitment[]; payments: Payment[]; contributions: Contribution[]; spends: Spend[]
+  shares: Share[]
+  // commitments: solo los que tocan en este mes; offMonth: los que se pagan en otros meses
+  commitments: Commitment[]; offMonth: Commitment[]
+  payments: Payment[]; contributions: Contribution[]; spends: Spend[]
   // boletas anotadas del mes, por compromiso
   bills: Map<string, Bill>
   // último monto pagado de cada compromiso antes de este mes (para sugerir el monto de los variables)
@@ -15,7 +19,7 @@ export interface HogarData {
 }
 
 type D = Omit<HogarData, 'loading' | 'reload'>
-const EMPTY: D = { shares: [], commitments: [], payments: [], contributions: [], spends: [], bills: new Map(), lastPaid: new Map(), whoByUser: new Map() }
+const EMPTY: D = { shares: [], commitments: [], offMonth: [], payments: [], contributions: [], spends: [], bills: new Map(), lastPaid: new Map(), whoByUser: new Map() }
 
 // Carga lo necesario para un mes (period = YYYY-MM-01)
 export function useHogar(period: string): HogarData {
@@ -44,10 +48,14 @@ export function useHogar(period: string): HogarData {
       const n = shares.find((x) => x.member_id === m.id)?.display_name
       if (m.user_id && n) whoByUser.set(m.user_id, n)
     }
+    const all = (c.data || []) as Commitment[]
+    const payments = (p.data || []) as Payment[]
+    const bills = new Map(((b.data || []) as Bill[]).map((x) => [x.commitment_id, x]))
+    // Si algo se pagó o se anotó fuera de sus meses, igual se muestra: no se esconde plata registrada
+    const toca = (x: Commitment) => inMonth(x, period) || bills.has(x.id) || payments.some((y) => y.commitment_id === x.id)
     setD({
-      shares, commitments: (c.data || []) as Commitment[],
-      payments: (p.data || []) as Payment[], contributions: (k.data || []) as Contribution[], spends: (g.data || []) as Spend[],
-      bills: new Map(((b.data || []) as Bill[]).map((x) => [x.commitment_id, x])), lastPaid, whoByUser,
+      shares, commitments: all.filter(toca), offMonth: all.filter((x) => !toca(x)), payments, contributions: (k.data || []) as Contribution[], spends: (g.data || []) as Spend[],
+      bills, lastPaid, whoByUser,
     })
     setLoading(false)
   }, [family, period])

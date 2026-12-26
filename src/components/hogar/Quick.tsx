@@ -6,7 +6,7 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { ModalShell, Gap } from '../ui'
 import { Ic } from '../../lib/icons'
-import { REPEAT_LABEL, clp, cuentaInfo, dueDate, monthName, nextDue, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
+import { REPEAT_LABEL, clp, cuentaInfo, dueDate, inMonth, monthName, nextDue, periodLabel, periodOf, shiftPeriod, suggestedAmount } from '../../lib/hogar'
 import { useHogar } from './useHogar'
 import { CommitmentForm } from './HogarForms'
 import { GoalForm } from './Metas'
@@ -170,7 +170,8 @@ export function usePay() {
       const before = shiftPeriod(period, -1)
       const { data } = await sb.from('hogar_payments').select('amount,paid_on').eq('commitment_id', c.id).eq('period', before).limit(1)
       const last = (data || [])[0] as { amount: number; paid_on: string } | undefined
-      const prev = await openPrevPeriod(family!.id)
+      // Si el mes anterior no le tocaba (p. ej. contribuciones), tampoco hay duda
+      const prev = inMonth(c, before) ? await openPrevPeriod(family!.id) : null
       // Si el mes anterior quedó "sin deuda", no hay duda de qué mes es
       const free = prev && !last
         ? ((await sb.from('hogar_bills').select('id').eq('commitment_id', c.id).eq('period', prev).eq('status', 'sin_deuda').limit(1)).data || []).length > 0

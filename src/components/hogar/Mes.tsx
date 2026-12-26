@@ -4,7 +4,7 @@ import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { Ic } from '../../lib/icons'
 import { Spinner } from '../ui'
-import { CAT_COLOR, clp, commitmentAmount, cuentaInfo, expectedContributions, suggestedAmount } from '../../lib/hogar'
+import { CAT_COLOR, clp, commitmentAmount, cuentaInfo, expectedContributions, monthName, nextMonth, suggestedAmount } from '../../lib/hogar'
 import { fmtDate, timeHM } from '../../lib/helpers'
 import type { CuentaState } from '../../lib/hogar'
 import { CommitmentForm, SharesForm } from './HogarForms'
@@ -43,6 +43,7 @@ function Pagos({ period }: { period: string }) {
   const payer = (id: string | null) => id ? (h.shares.find((s) => s.member_id === id)?.display_name || 'Un miembro') + ' directo' : 'Cuenta común'
   const comps = h.commitments.filter((c) => c.kind === 'compromiso')
   const active = comps.filter((c) => c.active)
+  const later = h.offMonth.filter((c) => c.kind === 'compromiso' && c.active)
   const info = new Map(comps.map((c) => [c.id, cuentaInfo(c, period, paid.has(c.id), h.bills.get(c.id))]))
   const inState = (s: CuentaState) => active.filter((c) => info.get(c.id)!.state === s)
   const nDone = inState('pagado').length + inState('sin_deuda').length
@@ -86,6 +87,15 @@ function Pagos({ period }: { period: string }) {
           </div>
         )
       })}
+      {later.length > 0 && <div className="grouplbl" style={{ margin: '14px 2px 6px' }}>No tocan este mes</div>}
+      {later.map((c) => (
+        <button className="todo quiet" key={c.id} onClick={() => openModal(<CommitmentForm c={c} shares={h.shares} />)}>
+          <span className="grow">
+            <span className="t ellipsis">{c.name}</span>
+            <span className="d">Próximo pago: {monthName(nextMonth(c, period))}</span>
+          </span>
+        </button>
+      ))}
       <button className="btn sec block" style={{ marginTop: 14 }} onClick={() => openModal(<CommitmentForm shares={h.shares} kind="compromiso" />)}><Ic name="plus" /> Agregar cuenta a pagar</button>
     </div>
   )

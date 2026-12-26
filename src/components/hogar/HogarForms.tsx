@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { sb } from '../../lib/supabase'
 import { useApp } from '../../state/store'
 import { FullScreen, Field, Area, SelectF, Gap } from '../ui'
-import { CATEGORIES, DEFAULT_BILL_TERM, DEFAULT_DUE_DAY, DOC_CATEGORIES } from '../../lib/hogar'
+import { CATEGORIES, CUOTAS_ANUALES, MESES_CORTOS, DEFAULT_BILL_TERM, DEFAULT_DUE_DAY, DOC_CATEGORIES } from '../../lib/hogar'
 import type { Account, Commitment, CommitmentKind, Doc, Share } from '../../lib/hogar'
 import type { Member } from '../../lib/types'
 
@@ -21,12 +21,14 @@ export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; sha
   const x = c || ({} as Partial<Commitment>)
   const kind: CommitmentKind = x.kind || kind0 || 'compromiso'
   const [payer, setPayer] = useState(x.payer_member_id || '')
+  const [months, setMonths] = useState<number[] | null>(x.months?.length ? x.months : null)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const fd = new FormData(e.target as HTMLFormElement)
     const name = val(fd, 'name')
     if (!name) { toast('Falta el nombre'); return }
+    if (months && !months.length) { toast('Elige en qué meses se paga'); return }
     const dd = val(fd, 'due_day')
     const amt = val(fd, 'amount')
     const isC = kind === 'compromiso'
@@ -37,6 +39,7 @@ export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; sha
       bill_day: isC && val(fd, 'bill_day') ? Number(val(fd, 'bill_day')) : null,
       bill_next_month: isC && val(fd, 'bill_next') === 'si', due_next_month: isC && val(fd, 'due_next') === 'si',
       paid_with_contribution: isC && !!payer && val(fd, 'pwc') === 'si',
+      months: isC && months && months.length < 12 ? months : null,
       parts: isC && val(fd, 'parts') ? val(fd, 'parts').split(',').map((z) => z.trim()).filter(Boolean) : null,
     }
     const res = isNew ? await sb.from('hogar_commitments').insert(row) : await sb.from('hogar_commitments').update(row).eq('id', c!.id)
@@ -79,6 +82,19 @@ export function CommitmentForm({ c, shares, kind: kind0 }: { c?: Commitment; sha
         {isC && <Field label="Medio de pago" name="payment_method" defaultValue={x.payment_method} placeholder="PAC, tarjeta familiar, transferencia…" />}
         {isC && (
           <>
+            <label>¿Cada cuánto se paga?</label>
+            <select value={months ? 'si' : 'no'} onChange={(e) => setMonths(e.target.value === 'si' ? CUOTAS_ANUALES : null)}>
+              <option value="no">Todos los meses</option>
+              <option value="si">Solo algunos meses (contribuciones, permiso…)</option>
+            </select>
+            {months && (
+              <div className="chips wrapchips" style={{ marginTop: 8 }}>
+                {MESES_CORTOS.map((m, i) => (
+                  <button type="button" key={m} aria-pressed={months.includes(i + 1)} className={'chip' + (months.includes(i + 1) ? ' on' : '')}
+                    onClick={() => setMonths(months.includes(i + 1) ? months.filter((z) => z !== i + 1) : [...months, i + 1].sort((a, b) => a - b))}>{m}</button>
+                ))}
+              </div>
+            )}
             <Field label="Día en que suele llegar la boleta (vacío = no hay que esperarla)" name="bill_day" type="number" defaultValue={x.bill_day} />
             <SelectF label="¿En qué mes llega?" name="bill_next" defaultValue={x.bill_next_month ? 'si' : 'no'} options={NEXT_OPTS} />
             <Field label={'Día de vencimiento (vacío = ' + DEFAULT_BILL_TERM + ' días después de la boleta, o día ' + DEFAULT_DUE_DAY + ')'} name="due_day" type="number" defaultValue={x.due_day} />
